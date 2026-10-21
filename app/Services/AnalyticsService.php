@@ -158,10 +158,10 @@ class AnalyticsService
     private function calculateMRRAtDate(int $userId, $date): float
     {
         return (float) Subscription::whereHas('customer', fn($q) => $q->where('user_id', $userId))
-            ->where('created_at', '<=', $date)
+            ->where('subscriptions.created_at', '<=', $date)
             ->where(function ($q) use ($date) {
-                $q->whereNull('canceled_at')
-                    ->orWhere('canceled_at', '>', $date);
+                $q->whereNull('subscriptions.canceled_at')
+                    ->orWhere('subscriptions.canceled_at', '>', $date);
             })
             ->join('plans', 'subscriptions.plan_id', '=', 'plans.id')
             ->selectRaw("SUM(CASE WHEN plans.interval = 'monthly' THEN plans.price WHEN plans.interval = 'yearly' THEN plans.price / 12 WHEN plans.interval = 'weekly' THEN plans.price * 4.33 ELSE 0 END) as mrr")
