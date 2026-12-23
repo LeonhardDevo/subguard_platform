@@ -1,179 +1,231 @@
 # SubGuard Platform
 
-SubGuard is a robust, production-ready SaaS subscription management and billing automation platform designed for B2B tech companies and SaaS businesses. It acts as a comprehensive layer on top of payment gateways (like Stripe) to handle all complex billing logic, customer management, dunning (payment retries), and subscription analytics automatically.
+SubGuard is a subscription management backend with a web frontend. The backend is a Laravel 12 REST API that stores customers, plans and subscriptions, creates the matching objects in Stripe, records payments from Stripe webhooks, retries failed payments and computes subscription analytics. The frontend is a Next.js application in `frontend/`.
 
-## 🎯 What is it for?
-Building subscription logic from scratch is notoriously difficult and error-prone. SubGuard solves this by providing a complete, secure, and highly scalable backend system that handles:
-- **Complex Billing lifecycles**: Upgrades, downgrades, cancellations, and trial periods.
-- **Dunning (Payment Recovery)**: Automatically retrying failed payments securely over 72 hours before canceling a subscription to minimize involuntary churn.
-- **Financial Analytics**: Tracking real-time Monthly Recurring Revenue (MRR), Lifetime Value (LTV), active subscriber counts, and churn rates with pinpoint accuracy.
-- **Platform Monetization**: Tracking a 1% platform commission on all successful payments.
+## What it does
 
-## ⚙️ How it works
-SubGuard is driven by an **Event-Driven Architecture** and robust background jobs to ensure zero data loss and maximum responsiveness (<300ms latency).
+- **Accounts**: registration and login for business owners with JWT tokens (`tymon/jwt-auth`). Users have a role, `owner` or `admin`.
+- **Customers**: create, read, update, delete and CSV import (`POST /api/customers/import`).
+- **Plans**: create, read, update, delete. A plan has a price, a currency, an interval (`monthly`, `yearly` or `weekly`) and optional trial days.
+- **Subscriptions**: list, create, show and cancel. There is no endpoint for changing the plan of an existing subscription.
+- **Stripe**: when `STRIPE_SECRET` is set, creating a subscription also creates the Stripe customer, product, price and subscription, and canceling cancels it in Stripe. Without `STRIPE_SECRET`, subscriptions are stored locally only. There are also endpoints for a Stripe Checkout session, a Stripe billing portal session and Stripe Connect onboarding.
+- **Webhooks**: `POST /api/webhooks/stripe` verifies the Stripe signature and handles `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated` and `customer.subscription.deleted`.
+- **Failed payment retries**: up to three retries per failed payment, then the subscription is canceled.
+- **Analytics**: MRR, ARR, active subscribers, churn rate, LTV, revenue by plan, subscriber growth and related figures, with PDF and CSV export.
+- **Commission bookkeeping**: every recorded payment stores a commission amount and rate taken from the `platform_commission_rate` setting (1% by default). The code only records these numbers; it does not collect or transfer the commission.
+- **Admin API** (`/api/admin/*`): owner list and details, subscriber limit and account lock, creating resources on behalf of an owner, system health, queue status and retry of failed jobs, global settings, webhook event list and reprocessing, optional TOTP two-factor authentication for admins.
 
-### 1. Subscription Flow
-1. A Business Owner registers and connects their Stripe account.
-2. They create subscription `Plans` (e.g., $29/mo Pro Plan).
-3. `Customers` are imported or created via the API.
-4. When a `Subscription` is created, SubGuard provisions the subscription directly in Stripe and tracks the state locally.
-5. *Freemium Limits* ensure owners only manage up to 50 active subscribers before requiring a platform upgrade.
+The full route list is in `routes/api.php`.
 
-### 2. The Webhook Engine (The Heart of the System)
-SubGuard relies on Stripe webhooks to act as the ultimate source of truth, ensuring the database is always perfectly synced with actual bank transactions:
-- **Security First**: Every incoming webhook is cryptographically verified to prevent fake payment injections.
-- **Idempotency**: Webhook events are logged to a `webhook_events` table before processing to absolutely guarantee no event is ever processed twice (preventing double-charging or duplicate metrics).
-- **Processing**: When an `invoice.paid` event arrives, the system registers a `Payment`, calculates the 1% platform commission, updates the subscription's `next_billing_date` based on the exact Stripe period, and fires a `PaymentSucceeded` event.
+## How it works
 
-### 3. Dunning & Automatic Retries
-If a payment fails (e.g., expired card, insufficient funds):
-1. A `FailedPayment` record is created and the subscription status changes to `past_due`.
-2. The **Payment Retry Queue** takes over automatically via background workers.
-3. The system retries the charge after 24 hours, then 48 hours, and finally 72 hours.
-4. If the 3rd retry fails, SubGuard fires a `SubscriptionCanceled` event and fully cuts off access.
+### Subscription flow
 
-### 4. Financial Analytics Engine
-SubGuard provides dashboard metrics that represent pure, actionable business health:
-- **MRR (Monthly Recurring Revenue)**: Calculated exclusively from active, paying subscribers (strictly excluding free trialing users).
-- **Churn Rate**: Calculated dynamically using the formula: `Canceled / (Active + Canceled)` for the specific reporting period.
-- **LTV**: Displays the accurate Lifetime Value based on the literal sum of all successful historical payments per customer.
-- **N+1 Safe Queries**: The analytics engine utilizes optimized aggregate database queries and Redis caching (5-minute TTL) to load dashboards instantly even with 100,000+ subscriber records.
+1. An owner registers (`POST /api/auth/register`) and receives a JWT.
+2. The owner creates plans and customers through the API, or imports customers from CSV.
+3. `POST /api/subscriptions` creates a subscription for a customer and a plan. If `STRIPE_SECRET` is set, the Stripe customer, product, price and subscription are created first. The local status starts as `trialing` when the plan has trial days and as `active` otherwise.
+4. A subscriber limit applies to active and trialing subscriptions: `users.subscriber_limit` (50 by default) or the `default_free_tier_limit` global setting. When the limit is reached, the request is rejected with HTTP 422.
 
-## 🛠️ Technology Stack
+All Stripe API calls use the single key in `STRIPE_SECRET`. The Stripe Connect onboarding endpoints create an Express account and store its ID, but that ID is not used when customers, prices or subscriptions are created.
 
-- **Framework**: Laravel 12 (PHP 8.3)
-- **Database**: PostgreSQL (Strict foreign keys and indexed columns)
-- **Cache & Queues**: Redis (Handling all background workers and analytics caching)
-- **Authentication**: JWT (JSON Web Tokens) with Role-Based Access Control (RBAC)
-- **Payment Gateway**: Stripe API
-- **Infrastructure**: Fully Dockerized (App, Nginx, Postgres, Redis, Queue Workers, Schedulers)
-- **CI/CD**: GitHub Actions (Linting, PHPUnit Testing, Security Audits, Docker Image Builds)
-- **Frontend**: Next.js (App Router), React, TypeScript, TailwindCSS
+### Webhooks
 
-## 🚀 Getting Started
+- The signature is checked with `STRIPE_WEBHOOK_SECRET`. Requests without a valid signature get HTTP 400.
+- Each event is stored in the `webhook_events` table, which has a unique `provider_event_id`. An event already stored with status `processed` is skipped. An event stored as `processing` or `failed` is processed again when Stripe delivers it again.
+- `invoice.paid` creates a `Payment` with the commission fields, sets the subscription to `active`, takes `next_billing_date` from the invoice line period end, resolves open failed payments and fires `PaymentSucceeded`. The listener for that event generates an invoice and queues an email.
+- `invoice.payment_failed` creates a failed `Payment` and a `FailedPayment` record, sets the subscription to `past_due` and fires `PaymentFailed`.
+- `customer.subscription.deleted` sets the subscription to `canceled`. `customer.subscription.updated` copies the Stripe status.
+
+### Failed payment retries
+
+The schedule is defined in `app/Models/FailedPayment.php` (`MAX_RETRIES = 3`, `RETRY_INTERVALS = [24, 48, 72]` hours) and applied in `app/Services/PaymentRetryService.php`:
+
+1. The first retry is due 24 hours after the failure.
+2. If it fails, the second retry is due 48 hours after the first.
+3. If that fails, the third retry is due 72 hours after the second, which is about 144 hours after the original failure.
+4. If the third retry fails, the subscription is set to `canceled` with `cancel_reason = payment_failed_max_retries` and `SubscriptionCanceled` is fired.
+
+A retry asks Stripe to pay the latest invoice of the subscription. If `STRIPE_SECRET` is not set, or the subscription has no Stripe ID, no charge is attempted and the retry is recorded as succeeded.
+
+Retries run as queued jobs (`RetryFailedPaymentJob`), dispatched by the `PaymentFailed` listener and by the hourly `payments:process-retries` command, so the actual time depends on the scheduler and the queue worker.
+
+### Analytics
+
+`GET /api/analytics/dashboard` returns the figures computed in `app/Services/AnalyticsService.php`. The result is cached per user for 5 minutes in the configured cache store.
+
+- **MRR**: sum over subscriptions with status `active` (trialing ones are excluded). Yearly prices are divided by 12, weekly prices are multiplied by 4.33.
+- **Churn rate**: subscriptions canceled this month / (active subscriptions + subscriptions canceled this month), as a percentage.
+- **LTV**: sum of succeeded payments / number of customers who have at least one succeeded payment.
+
+## Technology stack
+
+- **Backend**: Laravel 12, PHP 8.4. The Docker image is `php:8.4-fpm` and `composer.lock` contains packages that require PHP 8.4.1 or newer, although `composer.json` still declares `^8.2`.
+- **Database**: PostgreSQL 16.
+- **Cache and queues**: Redis 7.
+- **Authentication**: JWT (`tymon/jwt-auth`).
+- **Payments**: Stripe PHP SDK.
+- **PDF and CSV**: `barryvdh/laravel-dompdf`, `league/csv`.
+- **Docker Compose services**: `app` (PHP-FPM), `nginx`, `postgres`, `redis`, `queue-worker`, `scheduler`. The frontend has no container.
+- **CI**: `.github/workflows/ci.yml` defines four jobs: `lint` (Pint), `test` (PHPUnit against PostgreSQL with a 70% minimum coverage), `security` (`composer audit`) and `build` (Docker images, pushed to `ghcr.io` on pushes to `main`).
+- **Frontend**: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4.
+
+## Getting started
 
 ### Prerequisites
-- Docker & Docker Compose
-- Composer 
-- Node.js & npm
 
-### Installation
-1. Clone the repository and install PHP dependencies:
-   ```bash
-   composer install
-   ```
-2. Copy the environment variables:
+- Docker with Docker Compose.
+- Node.js 20.9 or newer and npm, for the frontend.
+- To run PHP commands outside Docker: PHP 8.4.1 or newer with the `pdo_pgsql` and `redis` extensions (plus `pdo_sqlite` for the tests), and Composer.
+
+### Backend
+
+`docker-compose.yml` mounts the project directory into the containers, so the `vendor/` directory and the `.env` file must exist in the project directory itself.
+
+1. Create the environment file:
    ```bash
    cp .env.example .env
-   php artisan key:generate
-   php artisan jwt:secret
    ```
-3. Boot the Docker infrastructure:
+2. Build the image, install the PHP dependencies and generate the keys:
    ```bash
-   docker-compose up -d
+   docker compose build
+   docker compose run --rm app composer install
+   docker compose run --rm app php artisan key:generate
+   docker compose run --rm app php artisan jwt:secret
    ```
-4. Run database migrations and seed the database:
+3. Start the services and run the migrations:
    ```bash
-   docker-compose exec app php artisan migrate
+   docker compose up -d
+   docker compose exec app php artisan migrate
    ```
-5. Install frontend dependencies and start the dev server:
+4. Seed the global settings and the admin user. Set `ADMIN_PASSWORD` in `.env` first:
    ```bash
-   cd frontend
-   npm install
-   npm run dev
+   docker compose exec app php artisan db:seed --class=GlobalSettingSeeder
+   docker compose exec app php artisan db:seed --class=AdminSeeder
    ```
 
-### Running Tests
-The system includes a massive, comprehensive PHPUnit test suite validating all billing, API, and webhook logic.
+The API is then available at `http://localhost:8000/api`, and the health check at `http://localhost:8000/api/health`.
+
+About seeding:
+
+- `AdminSeeder` creates or updates the user `admin@subguard.com` with the password from `ADMIN_PASSWORD`. If the variable is empty, the admin user is not created and a warning is printed. There is no default password.
+- `php artisan db:seed` without `--class` runs `DatabaseSeeder`, which also creates a `test@example.com` user with the default password of the user factory. Use it only for local development.
+
+### Environment variables
+
+The variables come from `.env.example`.
+
+| Variable | Purpose |
+| --- | --- |
+| `APP_KEY` | Set by `php artisan key:generate`. |
+| `JWT_SECRET` | Set by `php artisan jwt:secret`. |
+| `DB_*` | PostgreSQL connection. |
+| `REDIS_*` | Redis connection. `REDIS_CLIENT=phpredis` requires the PHP `redis` extension. |
+| `STRIPE_KEY`, `STRIPE_SECRET`, `STRIPE_WEBHOOK_SECRET` | Stripe API keys and the webhook signing secret. |
+| `ADMIN_PASSWORD` | Password for the admin user created by `AdminSeeder`. |
+| `FRONTEND_URL` | Origin allowed by CORS (`config/cors.php`). |
+| `MAIL_*` | Outgoing mail. |
+| `AWS_*` | S3 bucket used for invoice PDFs. |
+
+In Docker Compose, `DB_HOST`, `REDIS_HOST`, `CACHE_STORE`, `QUEUE_CONNECTION` and `SESSION_DRIVER` are set in `docker-compose.yml` and override `.env`. If `DB_DATABASE`, `DB_USERNAME` or `DB_PASSWORD` is empty in `.env`, the default from `docker-compose.yml` is used. The published API port is `APP_PORT` (8000 by default).
+
+### Background processing
+
+- The `scheduler` service runs `php artisan schedule:run` every minute. The schedule (`routes/console.php`) runs `subscriptions:process-trial-expirations` daily and `payments:process-retries` hourly.
+- The `queue-worker` service runs `php artisan queue:work redis` without a `--queue` option, so it only reads the `default` queue. Payment retry jobs go to the `payments` queue and emails to the `emails` queue. To process them, run a worker for those queues:
+  ```bash
+  docker compose exec app php artisan queue:work redis --queue=default,payments,emails
+  ```
+
+### Stripe webhook
+
+Point a Stripe webhook endpoint at `/api/webhooks/stripe`, subscribe it to `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated` and `customer.subscription.deleted`, and put its signing secret in `STRIPE_WEBHOOK_SECRET`.
+
+### Frontend
+
+```bash
+cd frontend
+npm install
+echo "NEXT_PUBLIC_API_URL=http://localhost:8000/api" > .env.local
+npm run dev
+```
+
+`frontend/lib/api.ts` reads the API address from `NEXT_PUBLIC_API_URL` and falls back to `http://localhost:8004/api` when it is not set, so set it to the address of the backend. The Next.js development server uses port 3000 by default, which matches the default value of `FRONTEND_URL`.
+
+### Running tests
+
 ```bash
 php artisan test
 ```
 
-## 🔒 Security Posture
-- **Rate Limiting**: Preventative rate-limiting across all authentication and API endpoints.
-- **IDOR Protection**: Strict HTTP Policies ensure Business Owners can absolutely never access subscription data belonging to other organizations.
-- **Data Integrity**: Enforces strict Type Casting (Decimal for currency, UUIDs, Date objects).
+`phpunit.xml` configures an in-memory SQLite database, the `array` cache and the `sync` queue. Environment variables that are already set take precedence over `phpunit.xml`. Do not run the tests in the `app` container without overriding them: `docker-compose.yml` sets `DB_CONNECTION` and `DB_DATABASE` there, and the tests would rebuild the application database.
 
+The suite has 75 tests in `tests/Feature` and `tests/Unit`. They cover authentication, customers, plans, subscriptions, invoices, analytics, the Stripe webhook endpoint and the admin API. There are no tests for the payment retry logic, checkout, Stripe Connect onboarding, admin two-factor authentication or rate limiting.
 
-## How to integrate
-To connect another project (your client application) to SubGuard, you will use SubGuard's RESTful API. Your other project will act as a "Client" that sends HTTP requests to SubGuard to manage customers and subscriptions.
+## Security
 
-Here is the step-by-step API integration workflow you need to implement in your other project:
+- **Authentication**: all API routes require a JWT, except the health check, the Stripe webhook, registration, login and the password reset routes.
+- **Rate limiting**: every route in `routes/api.php` passes through the `throttle:60,1` middleware of the `api` group. In addition, registration and login declare `throttle:5,1`, the password reset routes `throttle:3,1` and the Stripe webhook `throttle:30,1`. The group limiter and the route limiter use the same counter for a client, so a request to these routes counts twice and the effective limits are lower than the declared ones.
+- **Authorization**: policies allow viewing, updating and deleting a customer or a plan, and viewing and canceling a subscription, only for the user who owns it. List endpoints and invoice endpoints are filtered by the authenticated user. Admin routes require the `admin` role and, when the admin has enabled two-factor authentication, a TOTP code in the `X-2FA-Code` header.
+- **Webhook verification**: Stripe signatures are verified before an event is processed.
+- **Type casting**: money columns are `decimal` in the database and in the model casts; date columns are cast to date objects.
 
-1. Authenticate (Get an API Token)
-Before your project can manage subscriptions, it needs to authenticate as a registered Business Owner on SubGuard to get a JWT Token.
+## API quick start
 
-Request:
+The examples use the default local address.
 
-http
-POST http://localhost:8000/api/auth/login
-Content-Type: application/json
-{
-  "email": "owner@yourcompany.com",
-  "password": "your-password"
-}
-Response: You will receive an access_token. You must include this token in the Authorization header for all subsequent requests: Authorization: Bearer {access_token}.
+1. Log in:
+   ```http
+   POST http://localhost:8000/api/auth/login
+   Content-Type: application/json
 
-2. Create a Customer in SubGuard
-When a user signs up on your other project, you need to create them as a Customer inside SubGuard so they can be billed.
+   {
+     "email": "owner@yourcompany.com",
+     "password": "your-password"
+   }
+   ```
+   The response contains `data.token`, `data.token_type` and `data.expires_in`. Send the token with every other request as `Authorization: Bearer {token}`.
 
-Request:
+2. Create a customer:
+   ```http
+   POST http://localhost:8000/api/customers
+   Authorization: Bearer {token}
+   Content-Type: application/json
 
-http
-POST http://localhost:8000/api/customers
-Authorization: Bearer {access_token}
-Content-Type: application/json
-{
-  "name": "John Doe",
-  "email": "john@example.com",
-  "external_id": "user_12345" // The ID from your other project's database
-}
-Response: SubGuard will return a Customer object with a unique SubGuard 
+   {
+     "name": "John Doe",
+     "email": "john@example.com",
+     "external_id": "user_12345"
+   }
+   ```
+   `phone`, `external_id` and `status` are optional. The response contains the customer in `data`, including its `id`.
 
-id
- (e.g., id: 15). Save this 
+3. List plans:
+   ```http
+   GET http://localhost:8000/api/plans
+   Authorization: Bearer {token}
+   ```
+   The response is a paginated list of the plans of the authenticated user.
 
-id
- in your other project to link the accounts.
+4. Create a subscription:
+   ```http
+   POST http://localhost:8000/api/subscriptions
+   Authorization: Bearer {token}
+   Content-Type: application/json
 
-3. Fetch Available Plans
-When John Doe visits your pricing page, your project should fetch the available plans from SubGuard to display them dynamically.
+   {
+     "customer_id": 15,
+     "plan_id": 2
+   }
+   ```
+   The request accepts only `customer_id` and `plan_id`.
 
-Request:
+5. Check the status of a customer's subscriptions:
+   ```http
+   GET http://localhost:8000/api/subscriptions?customer_id=15
+   Authorization: Bearer {token}
+   ```
+   The `status` field is one of `active`, `trialing`, `past_due`, `canceled`, `paused` or `incomplete`.
 
-http
-GET http://localhost:8000/api/plans
-Authorization: Bearer {access_token}
-Response: A list of active subscription plans (e.g., Basic, Pro) including their Stripe provider_plan_id.
+## License
 
-4. Create a Subscription
-When John Doe chooses the "Pro Plan" and successfully enters his credit card on your frontend (getting a Stripe Payment Method Token), you send that securely to SubGuard to start the subscription.
-
-Request:
-
-http
-POST http://localhost:8000/api/subscriptions
-Authorization: Bearer {access_token}
-Content-Type: application/json
-{
-  "customer_id": 15,          // The customer ID you got in Step 2
-  "plan_id": 2,               // The Pro Plan ID you got in Step 3
-  "payment_method_id": "pm_card_visa" // Generated securely by Stripe Elements on your frontend
-}
-Response: SubGuard creates the subscription in Stripe, handles the billing, and returns the active subscription details.
-
-5. Check Subscription Status (Access Control)
-Every time John Doe tries to access a premium feature in your other project, your backend should perform a quick check to ensure his subscription is 
-
-active
-.
-
-Request:
-
-http
-GET http://localhost:8000/api/subscriptions?customer_id=15
-Authorization: Bearer {access_token}
-If the status is 
-
-active
-, grant access. If the status is past_due or canceled (which SubGuard will automatically handle if John's card fails 3 times), your project should deny access and prompt him to update his card!
+MIT. See [LICENSE](LICENSE).
