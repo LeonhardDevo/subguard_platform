@@ -1,0 +1,99 @@
+<?php
+
+namespace Tests\Feature\Api;
+
+use App\Models\Customer;
+use App\Models\Plan;
+use App\Models\Subscription;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class PlanManagementTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $user;
+
+    private string $token;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->user = User::factory()->create();
+        $this->token = auth('api')->login($this->user);
+    }
+
+    private function authHeader(): array
+    {
+        return ['Authorization' => "Bearer {$this->token}"];
+    }
+
+    public function test_can_view_own_plan(): void
+    {
+        $plan = Plan::factory()->create([
+            'user_id' => $this->user->id,
+            'name' => 'Pro',
+            'price' => 49.00,
+            'interval' => 'yearly',
+            'trial_days' => 7,
+        ]);
+
+        $response = $this->withHeaders($this->authHeader())
+            ->getJson("/api/plans/{$plan->id}");
+
+        $response->assertOk()
+            ->assertJsonPath('data.id', $plan->id)
+            ->assertJsonPath('data.name', 'Pro')
+            ->assertJsonPath('data.price', '49.00')
+            ->assertJsonPath('data.interval', 'yearly')
+            ->assertJsonPath('data.trial_days', 7);
+    }
+
+    public function test_can_filter_plans_by_active_state(): void
+    {
+        $active = Plan::factory()->create(['user_id' => $this->user->id]);
+        $inactive = Plan::factory()->inactive()->create(['user_id' => $this->user->id]);
+
+        $this->withHeaders($this->authHeader())
+            ->getJson('/api/plans?is_active=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $active->id);
+
+        $this->withHeaders($this->authHeader())
+            ->getJson('/api/plans?is_active=0')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $inactive->id);
+    }
+
+    public function test_plan_with_active_subscriptions_cannot_be_deleted(): void
+    {
+        $plan = Plan::factory()->create(['user_id' => $this->user->id]);
+        Subscription::factory()->create([
+            'customer_id' => Customer::factory()->create(['user_id' => $this->user->id])->id,
+            'plan_id' => $plan->id,
+            'status' => 'active',
+        ]);
+
+        $response = $this->withHeaders($this->authHeader())
+            ->deleteJson("/api/plans/{$plan->id}");
+
+        $response->assertStatus(422)
+            ->assertJsonPath('message', 'Cannot delete a plan with active subscriptions');
+        $this->assertDatabaseHas('plans', ['id' => $plan->id]);
+    }
+
+    public function test_cannot_delete_another_owners_plan(): void
+    {
+        $foreignPlan = Plan::factory()->create();
+
+        $this->withHeaders($this->authHeader())
+            ->deleteJson("/api/plans/{$foreignPlan->id}")
+            ->assertStatus(403);
+
+        $this->assertDatabaseHas('plans', ['id' => $foreignPlan->id]);
+    }
+}
