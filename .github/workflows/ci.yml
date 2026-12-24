@@ -14,7 +14,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: '8.4'
           tools: composer
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress
@@ -52,7 +52,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: '8.4'
           extensions: pdo_pgsql, redis, gd, bcmath, zip
           coverage: xdebug
       - name: Install dependencies
@@ -91,7 +91,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: '8.4'
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress
       - name: Security Audit
@@ -119,7 +119,9 @@ jobs:
       - name: Push Docker Image
         if: github.event_name == 'push'
         run: |
-          docker tag subguard-app:${{ github.sha }} ghcr.io/${{ github.repository }}/app:latest
-          docker tag subguard-nginx:${{ github.sha }} ghcr.io/${{ github.repository }}/nginx:latest
-          docker push ghcr.io/${{ github.repository }}/app:latest
-          docker push ghcr.io/${{ github.repository }}/nginx:latest
+          # GHCR image names must be lowercase; the repository owner is not.
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker tag subguard-app:${{ github.sha }} "$IMAGE/app:latest"
+          docker tag subguard-nginx:${{ github.sha }} "$IMAGE/nginx:latest"
+          docker push "$IMAGE/app:latest"
+          docker push "$IMAGE/nginx:latest"
