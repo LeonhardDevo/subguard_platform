@@ -40,7 +40,7 @@ class GlobalSettingSeeder extends Seeder
                 ['key' => $setting['key']],
                 [
                     'value' => $setting['value'],
-                    'description' => $setting['description']
+                    'description' => $setting['description'],
                 ]
             );
         }

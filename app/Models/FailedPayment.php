@@ -32,6 +32,7 @@ class FailedPayment extends Model
     }
 
     public const MAX_RETRIES = 3;
+
     public const RETRY_INTERVALS = [24, 48, 72]; // hours
 
     // Scopes
@@ -63,6 +64,7 @@ class FailedPayment extends Model
         if ($this->retry_count >= self::MAX_RETRIES) {
             return null;
         }
+
         return self::RETRY_INTERVALS[$this->retry_count] ?? null;
     }
 }

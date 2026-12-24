@@ -9,6 +9,7 @@ use Illuminate\Console\Command;
 class ProcessFailedPaymentRetries extends Command
 {
     protected $signature = 'payments:process-retries';
+
     protected $description = 'Process failed payment retries that are due';
 
     public function handle(): int

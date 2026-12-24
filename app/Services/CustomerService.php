@@ -14,18 +14,18 @@ class CustomerService
     {
         $query = Customer::forUser($userId);
 
-        if (!empty($filters['status'])) {
+        if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
         }
 
-        if (!empty($filters['search'])) {
+        if (! empty($filters['search'])) {
             $search = $filters['search'];
             $operator = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
             $query->where(function ($q) use ($search, $operator) {
                 $q->where('name', $operator, "%{$search}%")
-                  ->orWhere('email', $operator, "%{$search}%")
-                  ->orWhere('phone', $operator, "%{$search}%")
-                  ->orWhere('external_id', $operator, "%{$search}%");
+                    ->orWhere('email', $operator, "%{$search}%")
+                    ->orWhere('phone', $operator, "%{$search}%")
+                    ->orWhere('external_id', $operator, "%{$search}%");
             });
         }
 
@@ -122,7 +122,7 @@ class CustomerService
         if (empty($record['name'])) {
             throw new \InvalidArgumentException('Name is required');
         }
-        if (empty($record['email']) || !filter_var($record['email'], FILTER_VALIDATE_EMAIL)) {
+        if (empty($record['email']) || ! filter_var($record['email'], FILTER_VALIDATE_EMAIL)) {
             throw new \InvalidArgumentException('Valid email is required');
         }
     }

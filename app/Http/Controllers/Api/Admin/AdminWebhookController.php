@@ -31,8 +31,8 @@ class AdminWebhookController extends Controller
             $search = $request->input('search');
             $query->where(function ($q) use ($search) {
                 $q->where('provider_event_id', 'like', "%{$search}%")
-                  ->orWhere('event_type', 'like', "%{$search}%")
-                  ->orWhere('error', 'like', "%{$search}%");
+                    ->orWhere('event_type', 'like', "%{$search}%")
+                    ->orWhere('error', 'like', "%{$search}%");
             });
         }
 
@@ -48,7 +48,7 @@ class AdminWebhookController extends Controller
     public function show(WebhookEvent $event): JsonResponse
     {
         return response()->json([
-            'data' => $event
+            'data' => $event,
         ]);
     }
 
@@ -81,7 +81,7 @@ class AdminWebhookController extends Controller
 
             return response()->json([
                 'message' => 'Webhook event re-processed successfully.',
-                'data' => $event
+                'data' => $event,
             ]);
         } catch (\Exception $e) {
             // Restore failure status if processEvent fails and doesn't update it
@@ -94,7 +94,7 @@ class AdminWebhookController extends Controller
 
             return response()->json([
                 'message' => 'Failed to re-process webhook event.',
-                'error' => 'Reprocess failed'
+                'error' => 'Reprocess failed',
             ], 500);
         }
     }

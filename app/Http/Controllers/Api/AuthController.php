@@ -9,6 +9,7 @@ use App\Http\Requests\ResetPasswordRequest;
 use App\Services\AuthService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Password;
 
 class AuthController extends Controller
 {
@@ -30,7 +31,7 @@ class AuthController extends Controller
     {
         $result = $this->authService->login($request->validated());
 
-        if (!$result) {
+        if (! $result) {
             return response()->json([
                 'message' => 'Invalid credentials',
             ], 401);
@@ -83,7 +84,7 @@ class AuthController extends Controller
     {
         $status = $this->authService->resetPassword($request->validated());
 
-        if ($status === \Illuminate\Support\Facades\Password::PASSWORD_RESET) {
+        if ($status === Password::PASSWORD_RESET) {
             return response()->json(['message' => 'Password reset successful']);
         }
 

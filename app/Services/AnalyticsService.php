@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
-use App\Models\Payment;
 use App\Models\Subscription;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -40,7 +40,7 @@ class AnalyticsService
      */
     public function calculateMRR(int $userId): float
     {
-        return (float) Subscription::whereHas('customer', fn($q) => $q->where('user_id', $userId))
+        return (float) Subscription::whereHas('customer', fn ($q) => $q->where('user_id', $userId))
             ->active() // Only 'active' status, excludes 'trialing'
             ->join('plans', 'subscriptions.plan_id', '=', 'plans.id')
             ->selectRaw("SUM(CASE WHEN plans.interval = 'monthly' THEN plans.price WHEN plans.interval = 'yearly' THEN plans.price / 12 WHEN plans.interval = 'weekly' THEN plans.price * 4.33 ELSE 0 END) as mrr")
@@ -52,7 +52,7 @@ class AnalyticsService
      */
     public function getActiveSubscribers(int $userId): int
     {
-        return Subscription::whereHas('customer', fn($q) => $q->where('user_id', $userId))
+        return Subscription::whereHas('customer', fn ($q) => $q->where('user_id', $userId))
             ->whereIn('status', ['active', 'trialing'])
             ->count();
     }
@@ -64,11 +64,11 @@ class AnalyticsService
     {
         $startOfMonth = now()->startOfMonth();
 
-        $active = Subscription::whereHas('customer', fn($q) => $q->where('user_id', $userId))
+        $active = Subscription::whereHas('customer', fn ($q) => $q->where('user_id', $userId))
             ->where('status', 'active')
             ->count();
 
-        $canceledThisMonth = Subscription::whereHas('customer', fn($q) => $q->where('user_id', $userId))
+        $canceledThisMonth = Subscription::whereHas('customer', fn ($q) => $q->where('user_id', $userId))
             ->where('canceled_at', '>=', $startOfMonth)
             ->count();
 
@@ -94,7 +94,7 @@ class AnalyticsService
             ->selectRaw('COUNT(DISTINCT customers.id) as customer_count, SUM(payments.amount) as total_revenue')
             ->first();
 
-        if (!$result || $result->customer_count == 0) {
+        if (! $result || $result->customer_count == 0) {
             return 0;
         }
 
@@ -157,7 +157,7 @@ class AnalyticsService
 
     private function calculateMRRAtDate(int $userId, $date): float
     {
-        return (float) Subscription::whereHas('customer', fn($q) => $q->where('user_id', $userId))
+        return (float) Subscription::whereHas('customer', fn ($q) => $q->where('user_id', $userId))
             ->where('subscriptions.created_at', '<=', $date)
             ->where(function ($q) use ($date) {
                 $q->whereNull('subscriptions.canceled_at')
@@ -218,7 +218,7 @@ class AnalyticsService
 
     private function getChurnMRRForPeriod(int $userId, $startDate, $endDate): float
     {
-        return (float) Subscription::whereHas('customer', fn($q) => $q->where('user_id', $userId))
+        return (float) Subscription::whereHas('customer', fn ($q) => $q->where('user_id', $userId))
             ->whereNotNull('canceled_at')
             ->whereBetween('canceled_at', [$startDate, $endDate])
             ->join('plans', 'subscriptions.plan_id', '=', 'plans.id')
@@ -228,29 +228,29 @@ class AnalyticsService
 
     private function getNewSubscribersThisMonth(int $userId): int
     {
-        return Subscription::whereHas('customer', fn($q) => $q->where('user_id', $userId))
+        return Subscription::whereHas('customer', fn ($q) => $q->where('user_id', $userId))
             ->where('created_at', '>=', now()->startOfMonth())
             ->count();
     }
 
     private function getCanceledThisMonth(int $userId): int
     {
-        return Subscription::whereHas('customer', fn($q) => $q->where('user_id', $userId))
+        return Subscription::whereHas('customer', fn ($q) => $q->where('user_id', $userId))
             ->where('canceled_at', '>=', now()->startOfMonth())
             ->count();
     }
 
     private function getTrialConversions(int $userId): array
     {
-        $totalTrials = Subscription::whereHas('customer', fn($q) => $q->where('user_id', $userId))
+        $totalTrials = Subscription::whereHas('customer', fn ($q) => $q->where('user_id', $userId))
             ->where('start_date', '>=', now()->subMonths(3))
             ->whereNotNull('plan_id')
-            ->whereHas('plan', fn($q) => $q->where('trial_days', '>', 0))
+            ->whereHas('plan', fn ($q) => $q->where('trial_days', '>', 0))
             ->count();
 
-        $converted = Subscription::whereHas('customer', fn($q) => $q->where('user_id', $userId))
+        $converted = Subscription::whereHas('customer', fn ($q) => $q->where('user_id', $userId))
             ->where('start_date', '>=', now()->subMonths(3))
-            ->whereHas('plan', fn($q) => $q->where('trial_days', '>', 0))
+            ->whereHas('plan', fn ($q) => $q->where('trial_days', '>', 0))
             ->where('status', 'active')
             ->count();
 
@@ -290,7 +290,7 @@ class AnalyticsService
             ->pluck('subscriptions.created_at');
 
         $newByMonth = $newDates->countBy(function ($date) {
-            return \Carbon\Carbon::parse($date)->format('Y-m');
+            return Carbon::parse($date)->format('Y-m');
         })->toArray();
 
         // Single query for canceled subscriptions
@@ -302,7 +302,7 @@ class AnalyticsService
             ->pluck('subscriptions.canceled_at');
 
         $canceledByMonth = $canceledDates->countBy(function ($date) {
-            return \Carbon\Carbon::parse($date)->format('Y-m');
+            return Carbon::parse($date)->format('Y-m');
         })->toArray();
 
         $months = [];

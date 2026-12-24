@@ -1,5 +1,9 @@
 <?php
 
+use App\Http\Controllers\Api\Admin\AdminSystemController;
+use App\Http\Controllers\Api\Admin\AdminTenantResourceController;
+use App\Http\Controllers\Api\Admin\AdminUserController;
+use App\Http\Controllers\Api\Admin\AdminWebhookController;
 use App\Http\Controllers\Api\AnalyticsController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CheckoutController;
@@ -10,10 +14,7 @@ use App\Http\Controllers\Api\OnboardingController;
 use App\Http\Controllers\Api\PlanController;
 use App\Http\Controllers\Api\SubscriptionController;
 use App\Http\Controllers\Api\WebhookController;
-use App\Http\Controllers\Api\Admin\AdminUserController;
-use App\Http\Controllers\Api\Admin\AdminSystemController;
-use App\Http\Controllers\Api\Admin\AdminWebhookController;
-use App\Http\Controllers\Api\Admin\AdminTenantResourceController;
+use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\Route;
 
 // 2FA setup/confirm/disable routes – placed BEFORE the admin group
@@ -38,7 +39,7 @@ Route::get('/health', HealthController::class);
 
 // Stripe Webhooks (public, no CSRF, no auth)
 Route::post('/webhooks/stripe', [WebhookController::class, 'handleStripe'])
-    ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class])
+    ->withoutMiddleware([VerifyCsrfToken::class])
     ->middleware('throttle:30,1');
 
 // Auth routes (public, rate-limited to prevent brute-force)

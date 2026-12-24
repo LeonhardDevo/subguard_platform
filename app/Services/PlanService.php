@@ -16,7 +16,7 @@ class PlanService
             $query->where('is_active', $filters['is_active']);
         }
 
-        if (!empty($filters['search'])) {
+        if (! empty($filters['search'])) {
             $query->where('name', 'ilike', "%{$filters['search']}%");
         }
 

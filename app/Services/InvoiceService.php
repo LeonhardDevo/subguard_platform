@@ -17,7 +17,7 @@ class InvoiceService
             $q->where('user_id', $userId);
         })->with(['subscription.customer', 'subscription.plan']);
 
-        if (!empty($filters['status'])) {
+        if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
         }
 
@@ -76,7 +76,7 @@ class InvoiceService
 
     public function downloadPdf(Invoice $invoice): ?string
     {
-        if (!$invoice->pdf_path || !Storage::disk('s3')->exists($invoice->pdf_path)) {
+        if (! $invoice->pdf_path || ! Storage::disk('s3')->exists($invoice->pdf_path)) {
             $this->generatePdf($invoice);
             $invoice->refresh();
         }

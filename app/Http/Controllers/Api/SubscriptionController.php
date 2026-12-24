@@ -7,9 +7,11 @@ use App\Http\Requests\SubscriptionRequest;
 use App\Models\Customer;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Services\StripeService;
 use App\Services\SubscriptionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class SubscriptionController extends Controller
 {
@@ -61,37 +63,38 @@ class SubscriptionController extends Controller
     public function portalSession(Request $request): JsonResponse
     {
         $request->validate([
-            "return_url" => "required|url|max:255",
+            'return_url' => 'required|url|max:255',
         ]);
 
         $user = auth()->user();
-        if (!$user->stripe_customer_id) {
+        if (! $user->stripe_customer_id) {
             return response()->json([
-                "message" => "No Stripe customer account linked to your account.",
+                'message' => 'No Stripe customer account linked to your account.',
             ], 422);
         }
 
-        $returnUrl = $request->input("return_url");
+        $returnUrl = $request->input('return_url');
 
         try {
-            $session = app(\App\Services\StripeService::class)->createBillingPortalSession(
+            $session = app(StripeService::class)->createBillingPortalSession(
                 $user->stripe_customer_id,
                 $returnUrl
             );
 
             return response()->json([
-                "message" => "Portal session created.",
-                "data" => [
-                    "url" => $session->url,
+                'message' => 'Portal session created.',
+                'data' => [
+                    'url' => $session->url,
                 ],
             ]);
         } catch (\Exception $e) {
-            \Illuminate\Support\Facades\Log::error("Stripe portal session failed", [
-                "user_id" => $user->id,
-                "error" => $e->getMessage(),
+            Log::error('Stripe portal session failed', [
+                'user_id' => $user->id,
+                'error' => $e->getMessage(),
             ]);
+
             return response()->json([
-                "message" => "Unable to launch billing portal. Please try again later.",
+                'message' => 'Unable to launch billing portal. Please try again later.',
             ], 500);
         }
     }

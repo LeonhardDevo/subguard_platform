@@ -18,7 +18,7 @@ class PaymentFactory extends Factory
             'currency' => 'USD',
             'status' => 'succeeded',
             'provider' => 'stripe',
-            'provider_payment_id' => 'pi_' . fake()->unique()->uuid(),
+            'provider_payment_id' => 'pi_'.fake()->unique()->uuid(),
         ];
     }
 

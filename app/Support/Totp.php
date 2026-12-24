@@ -12,9 +12,9 @@ class Totp
     /**
      * Verify a TOTP code against a base32-encoded secret.
      *
-     * @param string $secret  Base32-encoded TOTP secret.
-     * @param string $code    6-digit code to validate.
-     * @param int    $window  Number of steps to check in each direction (default 1 = ±30 s).
+     * @param  string  $secret  Base32-encoded TOTP secret.
+     * @param  string  $code  6-digit code to validate.
+     * @param  int  $window  Number of steps to check in each direction (default 1 = ±30 s).
      */
     public static function verify(string $secret, string $code, int $window = 1): bool
     {
@@ -40,7 +40,7 @@ class Totp
     {
         $decoded = self::base32Decode($secret);
 
-        $counterBytes = pack('N*', 0) . pack('N*', $counter);
+        $counterBytes = pack('N*', 0).pack('N*', $counter);
 
         $hash = hash_hmac('sha1', $counterBytes, $decoded, true);
 

@@ -9,6 +9,7 @@ class Base32
     public static function random(int $bytes = 20): string
     {
         $random = random_bytes($bytes);
+
         return self::encode($random);
     }
 
@@ -42,7 +43,7 @@ class Base32
         for ($i = 0; $i < strlen($base32); $i++) {
             $val = strpos(self::ALPHABET, $base32[$i]);
             if ($val === false) {
-                throw new \InvalidArgumentException('Invalid Base32 character: ' . $base32[$i]);
+                throw new \InvalidArgumentException('Invalid Base32 character: '.$base32[$i]);
             }
             $bits .= str_pad(decbin($val), 5, '0', STR_PAD_LEFT);
         }

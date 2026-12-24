@@ -16,7 +16,7 @@ class InvoiceFactory extends Factory
         return [
             'subscription_id' => Subscription::factory(),
             'payment_id' => Payment::factory(),
-            'number' => 'INV-' . date('Ym') . '-' . str_pad(fake()->unique()->numberBetween(1, 9999), 4, '0', STR_PAD_LEFT),
+            'number' => 'INV-'.date('Ym').'-'.str_pad(fake()->unique()->numberBetween(1, 9999), 4, '0', STR_PAD_LEFT),
             'amount' => fake()->randomFloat(2, 9.99, 299.99),
             'currency' => 'USD',
             'status' => 'paid',

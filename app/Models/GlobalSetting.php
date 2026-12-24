@@ -13,7 +13,7 @@ class GlobalSetting extends Model
     public static function getByKey(string $key, $default = null)
     {
         $setting = self::where('key', $key)->first();
-        if (!$setting) {
+        if (! $setting) {
             // Provide sensible defaults if not seeded
             $defaults = [
                 'platform_commission_rate' => 1.0,
@@ -21,6 +21,7 @@ class GlobalSetting extends Model
                 'maintenance_mode' => false,
                 'stripe_mock_mode' => false,
             ];
+
             return $defaults[$key] ?? $default;
         }
 
@@ -37,11 +38,16 @@ class GlobalSetting extends Model
             return $val === 'true' || $val === '1' || $val === 1 || $val === true;
         }
 
-        if ($val === 'true') return true;
-        if ($val === 'false') return false;
-        if (is_numeric($val)) {
-            return strpos($val, '.') !== false ? (float)$val : (int)$val;
+        if ($val === 'true') {
+            return true;
         }
+        if ($val === 'false') {
+            return false;
+        }
+        if (is_numeric($val)) {
+            return strpos($val, '.') !== false ? (float) $val : (int) $val;
+        }
+
         return $val;
     }
 
@@ -50,6 +56,7 @@ class GlobalSetting extends Model
         if (is_bool($value)) {
             $value = $value ? 'true' : 'false';
         }
+
         return self::updateOrCreate(
             ['key' => $key],
             ['value' => is_null($value) ? null : (string) $value]

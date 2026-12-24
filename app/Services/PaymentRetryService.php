@@ -19,6 +19,7 @@ class PaymentRetryService
 
         if ($failedPayment->retry_count >= FailedPayment::MAX_RETRIES) {
             $this->cancelSubscription($subscription, $failedPayment);
+
             return false;
         }
 

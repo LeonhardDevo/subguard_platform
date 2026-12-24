@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class HealthController extends Controller
 {
@@ -21,7 +22,7 @@ class HealthController extends Controller
             ],
         ];
 
-        $isHealthy = collect($checks['services'])->every(fn($s) => $s['status'] === 'up');
+        $isHealthy = collect($checks['services'])->every(fn ($s) => $s['status'] === 'up');
         $checks['status'] = $isHealthy ? 'healthy' : 'degraded';
 
         return response()->json($checks, $isHealthy ? 200 : 503);
@@ -31,6 +32,7 @@ class HealthController extends Controller
     {
         try {
             DB::connection()->getPdo();
+
             return ['status' => 'up'];
         } catch (\Exception $e) {
             return ['status' => 'down', 'error' => $e->getMessage()];
@@ -42,6 +44,7 @@ class HealthController extends Controller
         try {
             Cache::put('health_check', true, 10);
             Cache::get('health_check');
+
             return ['status' => 'up'];
         } catch (\Exception $e) {
             return ['status' => 'down', 'error' => $e->getMessage()];
@@ -51,9 +54,10 @@ class HealthController extends Controller
     private function checkStorage(): array
     {
         try {
-            $disk = \Illuminate\Support\Facades\Storage::disk('local');
+            $disk = Storage::disk('local');
             $disk->put('health_check.tmp', 'ok');
             $disk->delete('health_check.tmp');
+
             return ['status' => 'up'];
         } catch (\Exception $e) {
             return ['status' => 'down', 'error' => $e->getMessage()];

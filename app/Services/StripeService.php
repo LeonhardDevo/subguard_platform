@@ -3,10 +3,13 @@
 namespace App\Services;
 
 use App\Models\Plan;
-use Illuminate\Support\Facades\Log;
+use Stripe\BillingPortal\Session;
 use Stripe\Customer as StripeCustomer;
+use Stripe\Event;
+use Stripe\Invoice;
 use Stripe\Price as StripePrice;
 use Stripe\Product as StripeProduct;
+use Stripe\SetupIntent;
 use Stripe\Stripe;
 use Stripe\Subscription as StripeSubscription;
 use Stripe\Webhook;
@@ -75,16 +78,18 @@ class StripeService
     public function cancelSubscription(string $stripeSubscriptionId): StripeSubscription
     {
         $subscription = StripeSubscription::retrieve($stripeSubscriptionId);
+
         return $subscription->cancel();
     }
 
-    public function retryInvoicePayment(string $invoiceId): \Stripe\Invoice
+    public function retryInvoicePayment(string $invoiceId): Invoice
     {
-        $invoice = \Stripe\Invoice::retrieve($invoiceId);
+        $invoice = Invoice::retrieve($invoiceId);
+
         return $invoice->pay();
     }
 
-    public function constructWebhookEvent(string $payload, string $sigHeader): \Stripe\Event
+    public function constructWebhookEvent(string $payload, string $sigHeader): Event
     {
         return Webhook::constructEvent(
             $payload,
@@ -93,16 +98,17 @@ class StripeService
         );
     }
 
-    public function createBillingPortalSession(string $customerId, string $returnUrl, ?string $configuration = null): \Stripe\BillingPortal\Session
+    public function createBillingPortalSession(string $customerId, string $returnUrl, ?string $configuration = null): Session
     {
         $params = [
-            "customer" => $customerId,
-            "return_url" => $returnUrl,
+            'customer' => $customerId,
+            'return_url' => $returnUrl,
         ];
         if ($configuration) {
-            $params["configuration"] = $configuration;
+            $params['configuration'] = $configuration;
         }
-        return \Stripe\BillingPortal\Session::create($params);
+
+        return Session::create($params);
     }
 
     public function getCustomer(string $stripeCustomerId): StripeCustomer
@@ -132,7 +138,7 @@ class StripeService
                 ],
             ],
             'mode' => 'subscription',
-            'success_url' => $successUrl . '?session_id={CHECKOUT_SESSION_ID}',
+            'success_url' => $successUrl.'?session_id={CHECKOUT_SESSION_ID}',
             'cancel_url' => $cancelUrl,
             'metadata' => $metadata,
         ]);
@@ -142,7 +148,7 @@ class StripeService
         string $customerId,
         string $returnUrl,
         ?string $configuration = null
-    ): \Stripe\BillingPortal\Session {
+    ): Session {
         $params = [
             'customer' => $customerId,
             'return_url' => $returnUrl,
@@ -150,12 +156,13 @@ class StripeService
         if ($configuration) {
             $params['configuration'] = $configuration;
         }
-        return \Stripe\BillingPortal\Session::create($params);
+
+        return Session::create($params);
     }
 
-    public function createSetupIntent(string $stripeCustomerId): \Stripe\SetupIntent
+    public function createSetupIntent(string $stripeCustomerId): SetupIntent
     {
-        return \Stripe\SetupIntent::create([
+        return SetupIntent::create([
             'customer' => $stripeCustomerId,
             'payment_method_types' => ['card'],
         ]);

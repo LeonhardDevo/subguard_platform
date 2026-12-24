@@ -6,20 +6,24 @@ use App\Events\PaymentFailed;
 use App\Events\PaymentSucceeded;
 use App\Events\SubscriptionCanceled;
 use App\Models\FailedPayment;
+use App\Models\GlobalSetting;
 use App\Models\Payment;
 use App\Models\Subscription;
 use App\Models\WebhookEvent;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Stripe\Event;
 
 class WebhookService
 {
-    public function processEvent(\Stripe\Event $event): void
+    public function processEvent(Event $event): void
     {
         // Idempotency check
         $existing = WebhookEvent::where('provider_event_id', $event->id)->first();
         if ($existing && $existing->status === 'processed') {
             Log::info('Webhook event already processed', ['event_id' => $event->id]);
+
             return;
         }
 
@@ -58,19 +62,20 @@ class WebhookService
         }
     }
 
-    private function handleInvoicePaid(\Stripe\Event $event): void
+    private function handleInvoicePaid(Event $event): void
     {
         $invoice = $event->data->object;
         $subscriptionId = $invoice->subscription;
 
         $subscription = Subscription::where('provider_subscription_id', $subscriptionId)->first();
-        if (!$subscription) {
+        if (! $subscription) {
             Log::warning('Subscription not found for webhook', ['provider_subscription_id' => $subscriptionId]);
+
             return;
         }
 
         $amount = $invoice->amount_paid / 100;
-        $commissionRate = ((float) \App\Models\GlobalSetting::getByKey('platform_commission_rate', 1.0)) / 100;
+        $commissionRate = ((float) GlobalSetting::getByKey('platform_commission_rate', 1.0)) / 100;
         $commissionAmount = round($amount * $commissionRate, 2);
 
         $payment = Payment::create([
@@ -86,7 +91,7 @@ class WebhookService
 
         // Use Stripe's period_end for accurate next billing date
         $nextBillingDate = isset($invoice->lines->data[0]->period->end)
-            ? \Carbon\Carbon::createFromTimestamp($invoice->lines->data[0]->period->end)
+            ? Carbon::createFromTimestamp($invoice->lines->data[0]->period->end)
             : now()->addMonth();
 
         $subscription->update([
@@ -105,13 +110,13 @@ class WebhookService
         event(new PaymentSucceeded($payment));
     }
 
-    private function handleInvoicePaymentFailed(\Stripe\Event $event): void
+    private function handleInvoicePaymentFailed(Event $event): void
     {
         $invoice = $event->data->object;
         $subscriptionId = $invoice->subscription;
 
         $subscription = Subscription::where('provider_subscription_id', $subscriptionId)->first();
-        if (!$subscription) {
+        if (! $subscription) {
             return;
         }
 
@@ -139,12 +144,12 @@ class WebhookService
         event(new PaymentFailed($payment));
     }
 
-    private function handleSubscriptionDeleted(\Stripe\Event $event): void
+    private function handleSubscriptionDeleted(Event $event): void
     {
         $stripeSubscription = $event->data->object;
 
         $subscription = Subscription::where('provider_subscription_id', $stripeSubscription->id)->first();
-        if (!$subscription) {
+        if (! $subscription) {
             return;
         }
 
@@ -157,12 +162,12 @@ class WebhookService
         event(new SubscriptionCanceled($subscription));
     }
 
-    private function handleSubscriptionUpdated(\Stripe\Event $event): void
+    private function handleSubscriptionUpdated(Event $event): void
     {
         $stripeSubscription = $event->data->object;
 
         $subscription = Subscription::where('provider_subscription_id', $stripeSubscription->id)->first();
-        if (!$subscription) {
+        if (! $subscription) {
             return;
         }
 

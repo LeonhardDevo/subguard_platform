@@ -2,14 +2,18 @@
 
 namespace App\Models;
 
+use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Tymon\JWTAuth\Contracts\JWTSubject;
 
 class User extends Authenticatable implements JWTSubject
 {
-    /** @use HasFactory<\Database\Factories\UserFactory> */
+    /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
     protected $fillable = [
@@ -87,27 +91,27 @@ class User extends Authenticatable implements JWTSubject
     }
 
     // Relationships
-    public function customers(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function customers(): HasMany
     {
         return $this->hasMany(Customer::class);
     }
 
-    public function plans(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function plans(): HasMany
     {
         return $this->hasMany(Plan::class);
     }
 
-    public function subscriptions(): \Illuminate\Database\Eloquent\Relations\HasManyThrough
+    public function subscriptions(): HasManyThrough
     {
         return $this->hasManyThrough(Subscription::class, Customer::class);
     }
 
-    public function auditLogs(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function auditLogs(): HasMany
     {
         return $this->hasMany(AuditLog::class);
     }
 
-    public function onboarding(): \Illuminate\Database\Eloquent\Relations\HasOne
+    public function onboarding(): HasOne
     {
         return $this->hasOne(Onboarding::class);
     }

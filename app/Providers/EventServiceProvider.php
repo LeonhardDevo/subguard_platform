@@ -2,7 +2,6 @@
 
 namespace App\Providers;
 
-use App\Events\InvoiceGenerated;
 use App\Events\PaymentFailed;
 use App\Events\PaymentSucceeded;
 use App\Events\SubscriptionCanceled;

@@ -22,7 +22,7 @@ class AdminUserController extends Controller
                 'subscriptions as total_subscriptions_count',
                 'subscriptions as active_subscriptions_count' => function ($q) {
                     $q->whereIn('subscriptions.status', ['active', 'trialing']);
-                }
+                },
             ]);
 
         if ($request->filled('search')) {
@@ -30,8 +30,8 @@ class AdminUserController extends Controller
             $sanitizedSearch = str_replace(['%', '_'], ['\\%', '\\_'], $search);
             $query->where(function ($q) use ($sanitizedSearch) {
                 $q->where('name', 'like', "%{$sanitizedSearch}%")
-                  ->orWhere('email', 'like', "%{$sanitizedSearch}%")
-                  ->orWhere('company_name', 'like', "%{$sanitizedSearch}%");
+                    ->orWhere('email', 'like', "%{$sanitizedSearch}%")
+                    ->orWhere('company_name', 'like', "%{$sanitizedSearch}%");
             });
         }
 
@@ -55,7 +55,7 @@ class AdminUserController extends Controller
             'subscriptions as total_subscriptions_count',
             'subscriptions as active_subscriptions_count' => function ($q) {
                 $q->whereIn('subscriptions.status', ['active', 'trialing']);
-            }
+            },
         ]);
 
         $user->load([
@@ -67,11 +67,11 @@ class AdminUserController extends Controller
             },
             'subscriptions' => function ($q) {
                 $q->with(['customer', 'plan'])->orderBy('created_at', 'desc');
-            }
+            },
         ]);
 
         return response()->json([
-            'data' => $user
+            'data' => $user,
         ]);
     }
 
@@ -90,14 +90,14 @@ class AdminUserController extends Controller
 
         $oldValues = ['subscriber_limit' => $user->subscriber_limit];
         $user->update([
-            'subscriber_limit' => $validated['subscriber_limit']
+            'subscriber_limit' => $validated['subscriber_limit'],
         ]);
 
         AuditLog::log('admin.user.limit_updated', $user, $oldValues, $validated);
 
         return response()->json([
             'message' => 'Subscriber limit updated successfully.',
-            'data' => $user
+            'data' => $user,
         ]);
     }
 
@@ -112,14 +112,14 @@ class AdminUserController extends Controller
 
         $oldValues = ['is_locked' => $user->is_locked];
         $user->update([
-            'is_locked' => !$user->is_locked
+            'is_locked' => ! $user->is_locked,
         ]);
 
         AuditLog::log('admin.user.lock_toggled', $user, $oldValues, ['is_locked' => $user->is_locked]);
 
         return response()->json([
             'message' => $user->is_locked ? 'Account has been locked.' : 'Account has been unlocked.',
-            'data' => $user
+            'data' => $user,
         ]);
     }
 }

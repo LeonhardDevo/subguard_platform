@@ -16,6 +16,7 @@ class RetryFailedPaymentJob implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $tries = 3;
+
     public int $backoff = 60;
 
     public function __construct(
@@ -33,7 +34,7 @@ class RetryFailedPaymentJob implements ShouldQueue
 
         $success = $retryService->retry($this->failedPayment);
 
-        if (!$success && $this->failedPayment->fresh()->next_retry_at) {
+        if (! $success && $this->failedPayment->fresh()->next_retry_at) {
             // Schedule next retry
             self::dispatch($this->failedPayment->fresh())
                 ->delay($this->failedPayment->fresh()->next_retry_at);

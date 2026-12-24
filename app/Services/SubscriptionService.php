@@ -2,14 +2,11 @@
 
 namespace App\Services;
 
-use App\Events\PaymentFailed;
-use App\Events\PaymentSucceeded;
 use App\Events\SubscriptionCanceled;
 use App\Events\SubscriptionCreated;
 use App\Models\AuditLog;
 use App\Models\Customer;
-use App\Models\FailedPayment;
-use App\Models\Payment;
+use App\Models\GlobalSetting;
 use App\Models\Plan;
 use App\Models\Subscription;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -28,11 +25,11 @@ class SubscriptionService
             $q->where('user_id', $userId);
         })->with(['customer', 'plan']);
 
-        if (!empty($filters['status'])) {
+        if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
         }
 
-        if (!empty($filters['customer_id'])) {
+        if (! empty($filters['customer_id'])) {
             $query->where('customer_id', $filters['customer_id']);
         }
 
@@ -51,11 +48,11 @@ class SubscriptionService
             $plan = Plan::findOrFail($data['plan_id']);
 
             // Freemium limit enforcement: 50 active subscribers free by default, or overridden by admin
-            $activeSubscriptionCount = Subscription::whereHas('customer', fn($q) => $q->where('user_id', $customer->user_id))
+            $activeSubscriptionCount = Subscription::whereHas('customer', fn ($q) => $q->where('user_id', $customer->user_id))
                 ->whereIn('status', ['active', 'trialing'])
                 ->count();
 
-            $globalLimit = \App\Models\GlobalSetting::getByKey('default_free_tier_limit') ?? 50;
+            $globalLimit = GlobalSetting::getByKey('default_free_tier_limit') ?? 50;
             $userLimit = $customer->user->subscriber_limit;
             $limit = ($userLimit === 50 && $globalLimit !== 50) ? $globalLimit : ($userLimit ?? $globalLimit);
 
@@ -68,7 +65,7 @@ class SubscriptionService
             if (config('services.stripe.secret')) {
                 try {
                     // Ensure customer has a Stripe customer ID
-                    if (!$customer->stripe_customer_id) {
+                    if (! $customer->stripe_customer_id) {
                         $stripeCustomer = $this->stripeService->createCustomer([
                             'name' => $customer->name,
                             'email' => $customer->email,
@@ -77,7 +74,7 @@ class SubscriptionService
                     }
 
                     // Ensure plan has a Stripe price ID
-                    if (!$plan->stripe_price_id) {
+                    if (! $plan->stripe_price_id) {
                         $stripePrice = $this->stripeService->createPrice($plan);
                         $plan->update(['stripe_price_id' => $stripePrice->id]);
                     }
@@ -95,7 +92,7 @@ class SubscriptionService
                         'plan_id' => $plan->id,
                         'error' => $e->getMessage(),
                     ]);
-                    throw new \RuntimeException('Failed to create Stripe subscription: ' . $e->getMessage());
+                    throw new \RuntimeException('Failed to create Stripe subscription: '.$e->getMessage());
                 }
             }
 

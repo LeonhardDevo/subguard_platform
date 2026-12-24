@@ -57,8 +57,8 @@ class Invoice extends Model
     // Generate unique invoice number
     public static function generateNumber(): string
     {
-        $prefix = 'INV-' . date('Ym');
-        $lastInvoice = static::where('number', 'like', $prefix . '%')
+        $prefix = 'INV-'.date('Ym');
+        $lastInvoice = static::where('number', 'like', $prefix.'%')
             ->orderBy('number', 'desc')
             ->first();
 
@@ -69,6 +69,6 @@ class Invoice extends Model
             $nextNumber = 1;
         }
 
-        return $prefix . '-' . str_pad($nextNumber, 4, '0', STR_PAD_LEFT);
+        return $prefix.'-'.str_pad($nextNumber, 4, '0', STR_PAD_LEFT);
     }
 }

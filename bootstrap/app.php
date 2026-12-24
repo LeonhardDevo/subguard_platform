@@ -1,8 +1,14 @@
 <?php
 
+use App\Http\Middleware\AdminMiddleware;
+use App\Http\Middleware\CheckUserNotLocked;
+use App\Http\Middleware\MaintenanceModeMiddleware;
+use App\Providers\EventServiceProvider;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Middleware\HandleCors;
+use Tymon\JWTAuth\Http\Middleware\Authenticate;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -13,20 +19,20 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->api(prepend: [
-            \Illuminate\Http\Middleware\HandleCors::class,
+            HandleCors::class,
         ]);
 
         $middleware->alias([
-            'auth' => \Tymon\JWTAuth\Http\Middleware\Authenticate::class,
-            'admin' => \App\Http\Middleware\AdminMiddleware::class,
-            'not_locked' => \App\Http\Middleware\CheckUserNotLocked::class,
-            'maintenance' => \App\Http\Middleware\MaintenanceModeMiddleware::class,
+            'auth' => Authenticate::class,
+            'admin' => AdminMiddleware::class,
+            'not_locked' => CheckUserNotLocked::class,
+            'maintenance' => MaintenanceModeMiddleware::class,
         ]);
 
         $middleware->throttleApi('60,1');
     })
     ->withProviders([
-        \App\Providers\EventServiceProvider::class,
+        EventServiceProvider::class,
     ])
     ->withExceptions(function (Exceptions $exceptions): void {
         //

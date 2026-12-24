@@ -2,15 +2,17 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Events\PaymentSucceeded;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
-use App\Models\User;
 use App\Models\Customer;
+use App\Models\FailedPayment;
+use App\Models\GlobalSetting;
+use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Subscription;
-use App\Models\Payment;
+use App\Models\User;
 use App\Services\SubscriptionService;
-use App\Events\PaymentSucceeded;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -45,7 +47,7 @@ class AdminTenantResourceController extends Controller
 
         return response()->json([
             'message' => 'Customer created successfully.',
-            'data' => $customer
+            'data' => $customer,
         ], 201);
     }
 
@@ -78,7 +80,7 @@ class AdminTenantResourceController extends Controller
 
         return response()->json([
             'message' => 'Plan created successfully.',
-            'data' => $plan
+            'data' => $plan,
         ], 201);
     }
 
@@ -95,13 +97,13 @@ class AdminTenantResourceController extends Controller
         $customer = Customer::where('user_id', $user->id)->find($validated['customer_id']);
         $plan = Plan::where('user_id', $user->id)->find($validated['plan_id']);
 
-        if (!$customer || !$plan) {
+        if (! $customer || ! $plan) {
             return response()->json([
                 'message' => 'The selected customer or plan is invalid for this user.',
                 'errors' => array_filter([
-                    'customer_id' => !$customer ? ['The selected customer is invalid.'] : null,
-                    'plan_id' => !$plan ? ['The selected plan is invalid.'] : null,
-                ])
+                    'customer_id' => ! $customer ? ['The selected customer is invalid.'] : null,
+                    'plan_id' => ! $plan ? ['The selected plan is invalid.'] : null,
+                ]),
             ], 422);
         }
 
@@ -112,7 +114,7 @@ class AdminTenantResourceController extends Controller
 
         return response()->json([
             'message' => 'Subscription created successfully.',
-            'data' => $subscription
+            'data' => $subscription,
         ], 201);
     }
 
@@ -130,7 +132,7 @@ class AdminTenantResourceController extends Controller
 
         $subscription->load('customer');
 
-        if (!empty($validated['user_id'])) {
+        if (! empty($validated['user_id'])) {
             $targetUser = User::findOrFail($validated['user_id']);
             if ($targetUser->role === 'admin') {
                 return response()->json(['message' => 'Cannot record payment for admin accounts.'], 403);
@@ -140,7 +142,7 @@ class AdminTenantResourceController extends Controller
             }
         } else {
             $targetUser = $subscription->customer->user;
-            if (!$targetUser) {
+            if (! $targetUser) {
                 return response()->json(['message' => 'Could not determine the user for this subscription.'], 422);
             }
         }
@@ -154,7 +156,7 @@ class AdminTenantResourceController extends Controller
                     'status' => 'past_due',
                 ]);
 
-                $failedPayment = \App\Models\FailedPayment::create([
+                $failedPayment = FailedPayment::create([
                     'subscription_id' => $subscription->id,
                     'amount' => $validated['amount'],
                     'currency' => $currency,
@@ -164,14 +166,14 @@ class AdminTenantResourceController extends Controller
 
                 return response()->json([
                     'message' => 'Manual payment failure recorded successfully.',
-                    'data' => $failedPayment
+                    'data' => $failedPayment,
                 ], 201);
             });
         }
 
         return DB::transaction(function () use ($validated, $subscription, $currency, $targetUser) {
             // Calculate platform commission rate from system settings (default 1%)
-            $commissionRate = ((float) \App\Models\GlobalSetting::getByKey('platform_commission_rate', 1.0)) / 100;
+            $commissionRate = ((float) GlobalSetting::getByKey('platform_commission_rate', 1.0)) / 100;
             $commissionAmount = round($validated['amount'] * $commissionRate, 2);
 
             $payment = Payment::create([
@@ -182,13 +184,13 @@ class AdminTenantResourceController extends Controller
                 'currency' => $currency,
                 'status' => 'succeeded',
                 'provider' => 'offline',
-                'provider_payment_id' => 'offline_' . uniqid(),
+                'provider_payment_id' => 'offline_'.uniqid(),
             ]);
 
             // Update subscription period & billing dates
             $plan = $subscription->plan;
-            $nextBillingDate = $plan->interval === 'monthly' 
-                ? now()->addMonth() 
+            $nextBillingDate = $plan->interval === 'monthly'
+                ? now()->addMonth()
                 : ($plan->interval === 'yearly' ? now()->addYear() : now()->addWeek());
 
             $subscription->update([
@@ -197,7 +199,7 @@ class AdminTenantResourceController extends Controller
             ]);
 
             // Mark any unresolved failed payments on this subscription as resolved
-            \App\Models\FailedPayment::where('subscription_id', $subscription->id)
+            FailedPayment::where('subscription_id', $subscription->id)
                 ->whereNull('resolved_at')
                 ->update([
                     'resolved_at' => now(),
@@ -216,7 +218,7 @@ class AdminTenantResourceController extends Controller
 
             return response()->json([
                 'message' => 'Manual payment recorded successfully.',
-                'data' => $payment
+                'data' => $payment,
             ], 201);
         });
     }

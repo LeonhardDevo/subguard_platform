@@ -5,17 +5,16 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AdminTwoFactorRequest;
 use App\Models\AuditLog;
+use App\Models\GlobalSetting;
+use App\Support\Base32;
 use App\Support\Totp;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
-
-use App\Support\Base32;
 use Stripe\Balance;
 use Stripe\Stripe;
 
@@ -37,7 +36,7 @@ class AdminSystemController extends Controller
             ],
         ];
 
-        $isHealthy = collect($report['services'])->every(fn($service) => $service['status'] === 'up');
+        $isHealthy = collect($report['services'])->every(fn ($service) => $service['status'] === 'up');
         $report['status'] = $isHealthy ? 'healthy' : 'degraded';
 
         return response()->json($report, $isHealthy ? 200 : 503);
@@ -78,7 +77,7 @@ class AdminSystemController extends Controller
      */
     public function retryJob(Request $request): JsonResponse
     {
-        if (!auth()->user() || auth()->user()->role !== 'admin') {
+        if (! auth()->user() || auth()->user()->role !== 'admin') {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
 
@@ -95,9 +94,9 @@ class AdminSystemController extends Controller
                 ->orWhere('uuid', $id)
                 ->first();
 
-            if (!$job) {
+            if (! $job) {
                 return response()->json([
-                    'message' => "Failed job with ID/UUID {$id} not found."
+                    'message' => "Failed job with ID/UUID {$id} not found.",
                 ], 404);
             }
 
@@ -129,11 +128,11 @@ class AdminSystemController extends Controller
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
-            $message = "Retry request submitted for all failed jobs.";
+            $message = 'Retry request submitted for all failed jobs.';
         }
 
         return response()->json([
-            'message' => $message
+            'message' => $message,
         ]);
     }
 
@@ -141,6 +140,7 @@ class AdminSystemController extends Controller
     {
         try {
             DB::connection()->getPdo();
+
             return ['status' => 'up'];
         } catch (\Exception $e) {
             return ['status' => 'down', 'error' => $e->getMessage()];
@@ -153,7 +153,8 @@ class AdminSystemController extends Controller
             if (app()->environment('testing')) {
                 return ['status' => 'up'];
             }
-            \Illuminate\Support\Facades\Redis::connection()->ping();
+            Redis::connection()->ping();
+
             return ['status' => 'up'];
         } catch (\Exception $e) {
             return ['status' => 'down', 'error' => $e->getMessage()];
@@ -169,6 +170,7 @@ class AdminSystemController extends Controller
             $disk = Storage::disk('s3');
             $disk->put('health_check.tmp', 'ok');
             $disk->delete('health_check.tmp');
+
             return ['status' => 'up'];
         } catch (\Exception $e) {
             return ['status' => 'down', 'error' => $e->getMessage()];
@@ -189,12 +191,14 @@ class AdminSystemController extends Controller
 
             Stripe::setApiKey($secret);
             Balance::retrieve();
+
             return ['status' => 'up'];
         } catch (\Exception $e) {
             $sanitizedError = 'Stripe service unavailable';
             if (app()->environment('local', 'development')) {
-                $sanitizedError = class_basename(get_class($e)) . ': ' . $e->getMessage();
+                $sanitizedError = class_basename(get_class($e)).': '.$e->getMessage();
             }
+
             return ['status' => 'down', 'error' => $sanitizedError];
         }
     }
@@ -213,7 +217,7 @@ class AdminSystemController extends Controller
 
         $settings = [];
         foreach ($keys as $key) {
-            $settings[$key] = \App\Models\GlobalSetting::getByKey($key);
+            $settings[$key] = GlobalSetting::getByKey($key);
         }
 
         return response()->json([
@@ -244,7 +248,7 @@ class AdminSystemController extends Controller
         $oldValues = [];
         foreach ($keys as $key) {
             if ($request->has($key)) {
-                $oldValues[$key] = \App\Models\GlobalSetting::getByKey($key);
+                $oldValues[$key] = GlobalSetting::getByKey($key);
             }
         }
 
@@ -252,7 +256,7 @@ class AdminSystemController extends Controller
             foreach ($keys as $key) {
                 if ($request->has($key)) {
                     $value = $request->input($key);
-                    \App\Models\GlobalSetting::setByKey($key, $value);
+                    GlobalSetting::setByKey($key, $value);
                 }
             }
         });
@@ -260,18 +264,18 @@ class AdminSystemController extends Controller
         $newValues = [];
         foreach ($keys as $key) {
             if ($request->has($key)) {
-                $newValues[$key] = \App\Models\GlobalSetting::getByKey($key);
+                $newValues[$key] = GlobalSetting::getByKey($key);
             }
         }
 
-        if (!empty($newValues)) {
-            $settingsModel = new \App\Models\GlobalSetting();
+        if (! empty($newValues)) {
+            $settingsModel = new GlobalSetting;
             AuditLog::log('admin.settings.updated', $settingsModel, $oldValues, $newValues);
         }
 
         $settings = [];
         foreach ($keys as $key) {
-            $settings[$key] = \App\Models\GlobalSetting::getByKey($key);
+            $settings[$key] = GlobalSetting::getByKey($key);
         }
 
         return response()->json([
@@ -290,9 +294,9 @@ class AdminSystemController extends Controller
         $secret = Base32::random(20); // 160-bit base32 secret
 
         $email = $user->email;
-        $otpauthUrl = 'otpauth://totp/SubGuard:' . rawurlencode($email)
-            . '?secret=' . $secret
-            . '&issuer=SubGuard';
+        $otpauthUrl = 'otpauth://totp/SubGuard:'.rawurlencode($email)
+            .'?secret='.$secret
+            .'&issuer=SubGuard';
 
         return response()->json([
             'secret' => $secret,

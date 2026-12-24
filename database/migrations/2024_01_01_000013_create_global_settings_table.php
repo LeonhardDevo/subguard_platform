@@ -4,7 +4,8 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration {
+return new class extends Migration
+{
     public function up(): void
     {
         Schema::create('global_settings', function (Blueprint $table) {
@@ -16,7 +17,7 @@ return new class extends Migration {
         });
 
         // Seed default values
-        \DB::table('global_settings')->insert([
+        DB::table('global_settings')->insert([
             ['key' => 'platform_commission_rate', 'value' => '1.0', 'created_at' => now(), 'updated_at' => now()],
             ['key' => 'default_free_tier_limit', 'value' => '50', 'created_at' => now(), 'updated_at' => now()],
             ['key' => 'maintenance_mode', 'value' => 'false', 'created_at' => now(), 'updated_at' => now()],

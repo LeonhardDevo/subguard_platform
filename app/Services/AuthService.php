@@ -32,7 +32,7 @@ class AuthService
 
     public function login(array $credentials): ?array
     {
-        if (!$token = JWTAuth::attempt($credentials)) {
+        if (! $token = JWTAuth::attempt($credentials)) {
             return null;
         }
 

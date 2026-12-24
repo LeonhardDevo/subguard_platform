@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Plan;
-use App\Models\User;
 use App\Services\CommissionService;
 use App\Services\StripeService;
 use Illuminate\Http\JsonResponse;
@@ -31,7 +30,7 @@ class CheckoutController extends Controller
         // The plan must belong to the authenticated owner.
         $this->authorize('view', $plan);
 
-        if (!$user->stripe_customer_id) {
+        if (! $user->stripe_customer_id) {
             $customer = $this->stripeService->createCustomer([
                 'name' => $user->name,
                 'email' => $user->email,
@@ -40,7 +39,7 @@ class CheckoutController extends Controller
             $user->update(['stripe_customer_id' => $customer->id]);
         }
 
-        if (!$plan->stripe_price_id) {
+        if (! $plan->stripe_price_id) {
             $price = $this->stripeService->createPrice($plan);
             $plan->update(['stripe_price_id' => $price->id]);
         }
@@ -73,7 +72,7 @@ class CheckoutController extends Controller
 
         $user = $request->user();
 
-        if (!$user->stripe_customer_id) {
+        if (! $user->stripe_customer_id) {
             return response()->json([
                 'message' => 'No Stripe customer found',
             ], 400);

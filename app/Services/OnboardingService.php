@@ -4,10 +4,8 @@ namespace App\Services;
 
 use App\Models\Onboarding;
 use App\Models\User;
-use Illuminate\Support\Facades\Log;
 use Stripe\Account;
 use Stripe\AccountLink;
-use Stripe\Exception\ApiErrorException;
 use Stripe\Stripe;
 
 class OnboardingService
@@ -87,8 +85,8 @@ class OnboardingService
     {
         $accountLink = AccountLink::create([
             'account' => $onboarding->stripe_account_id,
-            'refresh_url' => config('app.frontend_url') . '/onboarding?refresh=true',
-            'return_url' => config('app.frontend_url') . '/onboarding?account_id=' . $onboarding->stripe_account_id,
+            'refresh_url' => config('app.frontend_url').'/onboarding?refresh=true',
+            'return_url' => config('app.frontend_url').'/onboarding?account_id='.$onboarding->stripe_account_id,
             'type' => 'account_onboarding',
         ]);
 

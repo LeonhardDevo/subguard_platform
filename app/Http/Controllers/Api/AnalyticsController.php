@@ -28,7 +28,7 @@ class AnalyticsController extends Controller
     {
         $data = $this->analyticsService->getDashboard(auth()->id());
         $ownerName = htmlspecialchars(auth()->user()->name ?? 'Owner');
-        $dateRange = now()->startOfMonth()->format('M d, Y') . ' - ' . now()->format('M d, Y');
+        $dateRange = now()->startOfMonth()->format('M d, Y').' - '.now()->format('M d, Y');
 
         $html = '<!DOCTYPE html><html><head><style>';
         $html .= 'body{font-family:sans-serif;padding:40px;color:#333}';
@@ -39,17 +39,17 @@ class AnalyticsController extends Controller
         $html .= '.metric-value{text-align:right}';
         $html .= '</style></head><body>';
         $html .= '<h1>Analytics Report</h1>';
-        $html .= '<h2>' . $ownerName . ' &mdash; ' . $dateRange . '</h2>';
+        $html .= '<h2>'.$ownerName.' &mdash; '.$dateRange.'</h2>';
         $html .= '<table>';
         $html .= '<tr><th>Metric</th><th class="metric-value">Value</th></tr>';
-        $html .= '<tr><td>MRR</td><td class="metric-value">$' . number_format($data['mrr'], 2) . '</td></tr>';
-        $html .= '<tr><td>ARR</td><td class="metric-value">$' . number_format($data['arr'], 2) . '</td></tr>';
-        $html .= '<tr><td>Active Subscribers</td><td class="metric-value">' . $data['active_subscribers'] . '</td></tr>';
-        $html .= '<tr><td>Churn Rate</td><td class="metric-value">' . $data['churn_rate'] . '%</td></tr>';
-        $html .= '<tr><td>LTV</td><td class="metric-value">$' . number_format($data['ltv'], 2) . '</td></tr>';
-        $html .= '<tr><td>Total Revenue</td><td class="metric-value">$' . number_format($data['total_revenue'], 2) . '</td></tr>';
-        $html .= '<tr><td>NRR</td><td class="metric-value">' . $data['nrr'] . '%</td></tr>';
-        $html .= '<tr><td>Expansion MRR</td><td class="metric-value">$' . number_format($data['expansion_mrr'], 2) . '</td></tr>';
+        $html .= '<tr><td>MRR</td><td class="metric-value">$'.number_format($data['mrr'], 2).'</td></tr>';
+        $html .= '<tr><td>ARR</td><td class="metric-value">$'.number_format($data['arr'], 2).'</td></tr>';
+        $html .= '<tr><td>Active Subscribers</td><td class="metric-value">'.$data['active_subscribers'].'</td></tr>';
+        $html .= '<tr><td>Churn Rate</td><td class="metric-value">'.$data['churn_rate'].'%</td></tr>';
+        $html .= '<tr><td>LTV</td><td class="metric-value">$'.number_format($data['ltv'], 2).'</td></tr>';
+        $html .= '<tr><td>Total Revenue</td><td class="metric-value">$'.number_format($data['total_revenue'], 2).'</td></tr>';
+        $html .= '<tr><td>NRR</td><td class="metric-value">'.$data['nrr'].'%</td></tr>';
+        $html .= '<tr><td>Expansion MRR</td><td class="metric-value">$'.number_format($data['expansion_mrr'], 2).'</td></tr>';
         $html .= '</table></body></html>';
 
         $pdf = Pdf::loadHtml($html);
@@ -64,7 +64,7 @@ class AnalyticsController extends Controller
     {
         $data = $this->analyticsService->getDashboard(auth()->id());
 
-        $csv = Writer::createFromFileObject(new \SplTempFileObject());
+        $csv = Writer::createFromFileObject(new \SplTempFileObject);
         $csv->insertOne(['metric', 'value']);
 
         $csv->insertOne(['mrr', $data['mrr']]);

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Log;
 class ProcessTrialExpirations extends Command
 {
     protected $signature = 'subscriptions:process-trial-expirations';
+
     protected $description = 'Cancel subscriptions with expired trial periods';
 
     public function handle(): int
