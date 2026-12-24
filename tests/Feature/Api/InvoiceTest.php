@@ -2,27 +2,28 @@
 
 namespace Tests\Feature\Api;
 
-use App\Models\Invoice;
 use App\Models\Customer;
+use App\Models\Invoice;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\TestCase;
 use Illuminate\Support\Str;
+use Tests\TestCase;
 
 class InvoiceTest extends TestCase
 {
     use RefreshDatabase;
 
     private User $user;
+
     private Invoice $invoice;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->user = User::factory()->create();
-        
+
         $customer = Customer::create([
             'user_id' => $this->user->id,
             'name' => 'John Doe',
@@ -44,7 +45,7 @@ class InvoiceTest extends TestCase
             'plan_id' => $plan->id,
             'status' => 'active',
             'start_date' => now(),
-            'provider_subscription_id' => 'sub_' . Str::random(10),
+            'provider_subscription_id' => 'sub_'.Str::random(10),
         ]);
 
         $this->invoice = Invoice::create([
@@ -62,6 +63,7 @@ class InvoiceTest extends TestCase
     private function authHeader(): array
     {
         $token = auth('api')->login($this->user);
+
         return ['Authorization' => "Bearer {$token}"];
     }
 

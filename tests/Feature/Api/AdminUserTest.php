@@ -14,6 +14,7 @@ class AdminUserTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
     private string $adminToken;
 
     protected function setUp(): void
@@ -48,8 +49,8 @@ class AdminUserTest extends TestCase
                         'plans_count',
                         'total_subscriptions_count',
                         'active_subscriptions_count',
-                    ]
-                ]
+                    ],
+                ],
             ]);
     }
 
@@ -84,7 +85,7 @@ class AdminUserTest extends TestCase
                     'plans_count',
                     'total_subscriptions_count',
                     'active_subscriptions_count',
-                ]
+                ],
             ]);
     }
 

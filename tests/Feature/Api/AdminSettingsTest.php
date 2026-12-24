@@ -2,11 +2,14 @@
 
 namespace Tests\Feature\Api;
 
-use App\Models\User;
 use App\Models\Customer;
-use App\Models\Plan;
 use App\Models\GlobalSetting;
+use App\Models\Plan;
+use App\Models\Subscription;
+use App\Models\User;
+use App\Services\WebhookService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Stripe\Event;
 use Tests\TestCase;
 
 class AdminSettingsTest extends TestCase
@@ -14,8 +17,11 @@ class AdminSettingsTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
     private string $adminToken;
+
     private User $owner;
+
     private string $ownerToken;
 
     protected function setUp(): void
@@ -141,7 +147,7 @@ class AdminSettingsTest extends TestCase
             'user_id' => $this->owner->id,
             'stripe_price_id' => 'price_test123',
         ]);
-        $subscription = \App\Models\Subscription::create([
+        $subscription = Subscription::create([
             'customer_id' => $customer->id,
             'plan_id' => $plan->id,
             'status' => 'active',
@@ -152,7 +158,7 @@ class AdminSettingsTest extends TestCase
 
         // Mock Webhook event data for invoice.paid
         $eventData = [
-            'id' => 'evt_paid_test_' . uniqid(),
+            'id' => 'evt_paid_test_'.uniqid(),
             'type' => 'invoice.paid',
             'data' => [
                 'object' => [
@@ -174,10 +180,10 @@ class AdminSettingsTest extends TestCase
         ];
 
         // Process webhook event using constructor
-        $stripeEvent = \Stripe\Event::constructFrom($eventData);
+        $stripeEvent = Event::constructFrom($eventData);
 
         // Call WebhookService directly
-        $webhookService = app(\App\Services\WebhookService::class);
+        $webhookService = app(WebhookService::class);
         $webhookService->processEvent($stripeEvent);
 
         // Verify payment commission is calculated at 3.5%

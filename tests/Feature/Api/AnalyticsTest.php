@@ -4,7 +4,6 @@ namespace Tests\Feature\Api;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Foundation\Testing\WithFaker;
 use Tests\TestCase;
 
 class AnalyticsTest extends TestCase
@@ -22,6 +21,7 @@ class AnalyticsTest extends TestCase
     private function authHeader(): array
     {
         $token = auth('api')->login($this->user);
+
         return ['Authorization' => "Bearer {$token}"];
     }
 
@@ -40,8 +40,8 @@ class AnalyticsTest extends TestCase
                 'ltv',
                 'total_revenue',
                 'new_subscribers_this_month',
-                'canceled_this_month'
-            ]
+                'canceled_this_month',
+            ],
         ]);
     }
 

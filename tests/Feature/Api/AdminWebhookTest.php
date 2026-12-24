@@ -14,6 +14,7 @@ class AdminWebhookTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
     private string $adminToken;
 
     protected function setUp(): void
@@ -62,8 +63,8 @@ class AdminWebhookTest extends TestCase
                         'event_type',
                         'status',
                         'attempts',
-                    ]
-                ]
+                    ],
+                ],
             ]);
     }
 

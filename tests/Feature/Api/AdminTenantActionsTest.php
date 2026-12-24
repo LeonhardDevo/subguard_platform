@@ -2,13 +2,13 @@
 
 namespace Tests\Feature\Api;
 
-use App\Models\User;
 use App\Models\Customer;
-use App\Models\Plan;
-use App\Models\Subscription;
-use App\Models\Payment;
 use App\Models\FailedPayment;
 use App\Models\GlobalSetting;
+use App\Models\Payment;
+use App\Models\Plan;
+use App\Models\Subscription;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -17,8 +17,11 @@ class AdminTenantActionsTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
     private string $adminToken;
+
     private User $owner;
+
     private string $ownerToken;
 
     protected function setUp(): void
@@ -115,7 +118,7 @@ class AdminTenantActionsTest extends TestCase
     {
         $customer = Customer::factory()->create(['user_id' => $this->owner->id]);
         $plan = Plan::factory()->create(['user_id' => $this->owner->id, 'interval' => 'monthly', 'currency' => 'USD']);
-        
+
         $subscription = Subscription::create([
             'customer_id' => $customer->id,
             'plan_id' => $plan->id,
@@ -152,7 +155,7 @@ class AdminTenantActionsTest extends TestCase
 
         $this->assertEquals('active', $subscription->fresh()->status);
         $this->assertNotNull($subscription->fresh()->next_billing_date);
-        
+
         // Assert that the unresolved failed payment was marked as resolved
         $this->assertNotNull($failedPayment->fresh()->resolved_at);
         $this->assertEquals('payment_succeeded', $failedPayment->fresh()->resolution);
@@ -162,7 +165,7 @@ class AdminTenantActionsTest extends TestCase
     {
         $customer = Customer::factory()->create(['user_id' => $this->owner->id]);
         $plan = Plan::factory()->create(['user_id' => $this->owner->id]);
-        
+
         $subscription = Subscription::create([
             'customer_id' => $customer->id,
             'plan_id' => $plan->id,

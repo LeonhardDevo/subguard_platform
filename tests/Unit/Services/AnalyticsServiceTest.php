@@ -15,12 +15,13 @@ class AnalyticsServiceTest extends TestCase
     use RefreshDatabase;
 
     private AnalyticsService $service;
+
     private User $user;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->service = new AnalyticsService();
+        $this->service = new AnalyticsService;
         $this->user = User::factory()->create();
     }
 

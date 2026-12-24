@@ -14,6 +14,7 @@ class AdminSystemTest extends TestCase
     use RefreshDatabase;
 
     private User $admin;
+
     private string $adminToken;
 
     protected function setUp(): void
@@ -40,7 +41,7 @@ class AdminSystemTest extends TestCase
                     'redis',
                     's3',
                     'stripe',
-                ]
+                ],
             ])
             ->assertJsonPath('services.database.status', 'up')
             ->assertJsonPath('services.redis.status', 'up')
@@ -79,9 +80,9 @@ class AdminSystemTest extends TestCase
                             'queue',
                             'exception',
                             'failed_at',
-                        ]
-                    ]
-                ]
+                        ],
+                    ],
+                ],
             ])
             ->assertJsonPath('metrics.failed_jobs_count', 1);
     }
