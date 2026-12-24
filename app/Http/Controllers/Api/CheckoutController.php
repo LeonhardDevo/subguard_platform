@@ -28,6 +28,9 @@ class CheckoutController extends Controller
         $user = $request->user();
         $plan = Plan::findOrFail($request->plan_id);
 
+        // The plan must belong to the authenticated owner.
+        $this->authorize('view', $plan);
+
         if (!$user->stripe_customer_id) {
             $customer = $this->stripeService->createCustomer([
                 'name' => $user->name,

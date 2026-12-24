@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SubscriptionRequest;
+use App\Models\Customer;
+use App\Models\Plan;
 use App\Models\Subscription;
 use App\Services\SubscriptionService;
 use Illuminate\Http\JsonResponse;
@@ -27,8 +29,14 @@ class SubscriptionController extends Controller
 
     public function store(SubscriptionRequest $request): JsonResponse
     {
+        $data = $request->validated();
+
+        // Both the customer and the plan must belong to the authenticated owner.
+        $this->authorize('view', Customer::findOrFail($data['customer_id']));
+        $this->authorize('view', Plan::findOrFail($data['plan_id']));
+
         try {
-            $subscription = $this->subscriptionService->create($request->validated());
+            $subscription = $this->subscriptionService->create($data);
 
             return response()->json([
                 'message' => 'Subscription created successfully',
