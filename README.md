@@ -66,7 +66,7 @@ Retries run as queued jobs (`RetryFailedPaymentJob`), dispatched by the `Payment
 - **Payments**: Stripe PHP SDK.
 - **PDF and CSV**: `barryvdh/laravel-dompdf`, `league/csv`.
 - **Docker Compose services**: `app` (PHP-FPM), `nginx`, `postgres`, `redis`, `queue-worker`, `scheduler`. The frontend has no container.
-- **CI**: `.github/workflows/ci.yml` defines four jobs: `lint` (Pint), `test` (PHPUnit against PostgreSQL with a 70% minimum coverage), `security` (`composer audit`) and `build` (Docker images, pushed to `ghcr.io` on pushes to `main`).
+- **CI**: `.github/workflows/ci.yml` defines four jobs: `lint` (Pint), `test` (PHPUnit against PostgreSQL with a 70% minimum coverage), `security` (`composer audit`) and `build` (builds the Docker images on pushes to `main`; they are not published to a registry).
 - **Frontend**: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4.
 
 ## Getting started
@@ -159,7 +159,7 @@ php artisan test
 
 `phpunit.xml` configures an in-memory SQLite database, the `array` cache and the `sync` queue. Environment variables that are already set take precedence over `phpunit.xml`. Do not run the tests in the `app` container without overriding them: `docker-compose.yml` sets `DB_CONNECTION` and `DB_DATABASE` there, and the tests would rebuild the application database.
 
-The suite has 75 tests in `tests/Feature` and `tests/Unit`. They cover authentication, customers, plans, subscriptions, invoices, analytics, the Stripe webhook endpoint and the admin API. There are no tests for the payment retry logic, checkout, Stripe Connect onboarding, admin two-factor authentication or rate limiting.
+The suite has 334 tests in `tests/Feature` and `tests/Unit`. They cover authentication, customers, plans, subscriptions, invoices, analytics, the Stripe webhook endpoint, the admin API, the payment retry logic, checkout, Stripe Connect onboarding and admin two-factor authentication. There are no tests for rate limiting or for requesting a password reset link.
 
 ## Security
 
