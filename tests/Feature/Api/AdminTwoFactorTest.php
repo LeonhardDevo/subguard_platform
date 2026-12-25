@@ -4,6 +4,7 @@ namespace Tests\Feature\Api;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Tests\Support\GeneratesTotpCodes;
 use Tests\TestCase;
 
@@ -229,6 +230,31 @@ class AdminTwoFactorTest extends TestCase
         $this->assertNotSame(self::SECRET, $admin->two_factor_secret);
         $this->assertSame(self::SECRET, decrypt($admin->two_factor_secret));
         $this->assertTrue(now()->equalTo($admin->two_factor_confirmed_at));
+    }
+
+    public function test_confirm_stores_a_160_bit_secret_like_the_one_setup_issues(): void
+    {
+        $response = $this->withHeaders($this->authHeader())
+            ->postJson('/api/admin/2fa/confirm', [
+                'secret' => self::TOTP_SECRET,
+                'code' => $this->totpCode(),
+            ]);
+
+        $response->assertOk()
+            ->assertJsonPath('message', 'Two-factor authentication has been enabled.');
+
+        $admin = $this->admin->fresh();
+        $this->assertTrue($admin->hasTwoFactorEnabled());
+        $this->assertSame(self::TOTP_SECRET, decrypt($admin->two_factor_secret));
+
+        $this->withHeaders($this->authHeader() + ['X-2FA-Code' => $this->totpCode()])
+            ->getJson('/api/admin/users')
+            ->assertOk();
+    }
+
+    public function test_two_factor_secret_column_has_no_length_limit(): void
+    {
+        $this->assertSame('text', Schema::getColumnType('users', 'two_factor_secret'));
     }
 
     public function test_non_admin_cannot_use_two_factor_endpoints(): void
