@@ -46,7 +46,7 @@ class StripeService
 
         return StripePrice::create([
             'product' => $product->id,
-            'unit_amount' => (int) ($plan->price * 100),
+            'unit_amount' => (int) round($plan->price * 100),
             'currency' => strtolower($plan->currency),
             'recurring' => [
                 'interval' => $intervalMap[$plan->interval] ?? 'month',

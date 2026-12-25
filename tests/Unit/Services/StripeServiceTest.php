@@ -133,6 +133,34 @@ class StripeServiceTest extends TestCase
         $this->assertSame('eur', $this->assertRequest(1, 'POST', '/v1/prices')['currency']);
     }
 
+    public static function pricesWithCents(): array
+    {
+        return [
+            '19.99 USD' => ['19.99', 1999],
+            '0.29 USD' => ['0.29', 29],
+            '1.15 USD' => ['1.15', 115],
+            '8.20 USD' => ['8.20', 820],
+            '1234.56 USD' => ['1234.56', 123456],
+        ];
+    }
+
+    #[DataProvider('pricesWithCents')]
+    public function test_price_is_sent_to_stripe_as_the_exact_number_of_cents(string $price, int $cents): void
+    {
+        $this->stripe
+            ->respondWith(['id' => 'prod_test_3', 'object' => 'product'])
+            ->respondWith(['id' => 'price_test_3', 'object' => 'price']);
+
+        $this->service->createPrice(new Plan([
+            'name' => 'Pro',
+            'price' => $price,
+            'currency' => 'USD',
+            'interval' => 'monthly',
+        ]));
+
+        $this->assertSame($cents, $this->assertRequest(1, 'POST', '/v1/prices')['unit_amount']);
+    }
+
     public function test_creates_a_subscription_without_a_trial(): void
     {
         $this->stripe->respondWith(['id' => 'sub_test_1', 'object' => 'subscription', 'status' => 'incomplete']);
