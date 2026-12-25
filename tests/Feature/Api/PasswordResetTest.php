@@ -5,6 +5,7 @@ namespace Tests\Feature\Api;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -38,6 +39,84 @@ class PasswordResetTest extends TestCase
     private function assertPasswordUnchanged(): void
     {
         $this->assertTrue(Hash::check('old-password-1', $this->user->fresh()->password));
+    }
+
+    /**
+     * The reset link from the only message the array mailer has recorded.
+     */
+    private function sentResetLink(): string
+    {
+        $messages = Mail::mailer()->getSymfonyTransport()->messages();
+        $this->assertCount(1, $messages);
+
+        $email = $messages->first()->getOriginalMessage();
+        $this->assertSame('owner@example.com', $email->getTo()[0]->getAddress());
+
+        $this->assertSame(
+            1,
+            preg_match('~https://app\.example\.com/reset-password\?\S+~', $email->getTextBody(), $matches),
+            'The message does not contain a reset link.'
+        );
+
+        return $matches[0];
+    }
+
+    public function test_forgot_password_emails_a_reset_link_to_the_frontend(): void
+    {
+        config(['auth.reset_url' => 'https://app.example.com/reset-password']);
+
+        $response = $this->postJson('/api/auth/forgot-password', ['email' => 'owner@example.com']);
+
+        $response->assertOk()
+            ->assertJsonPath('message', 'If the email exists, a reset link has been sent.');
+
+        parse_str((string) parse_url($this->sentResetLink(), PHP_URL_QUERY), $query);
+
+        $this->assertSame('owner@example.com', $query['email']);
+        $this->assertTrue(Password::tokenExists($this->user, $query['token']));
+    }
+
+    public function test_token_from_the_emailed_link_resets_the_password(): void
+    {
+        config(['auth.reset_url' => 'https://app.example.com/reset-password']);
+
+        $this->postJson('/api/auth/forgot-password', ['email' => 'owner@example.com'])->assertOk();
+
+        parse_str((string) parse_url($this->sentResetLink(), PHP_URL_QUERY), $query);
+
+        $this->postJson('/api/auth/reset-password', $this->resetPayload($query['token']))
+            ->assertOk()
+            ->assertJsonPath('message', 'Password reset successful');
+
+        $this->assertTrue(Hash::check('new-password-1', $this->user->fresh()->password));
+    }
+
+    public function test_forgot_password_gives_the_same_answer_for_an_unknown_email_and_sends_nothing(): void
+    {
+        $response = $this->postJson('/api/auth/forgot-password', ['email' => 'nobody@example.com']);
+
+        $response->assertOk()
+            ->assertJsonPath('message', 'If the email exists, a reset link has been sent.');
+
+        $this->assertCount(0, Mail::mailer()->getSymfonyTransport()->messages());
+    }
+
+    public static function invalidForgotPasswordPayloads(): array
+    {
+        return [
+            'missing email' => [[]],
+            'malformed email' => [['email' => 'not-an-email']],
+        ];
+    }
+
+    #[DataProvider('invalidForgotPasswordPayloads')]
+    public function test_forgot_password_requires_a_valid_email(array $payload): void
+    {
+        $this->postJson('/api/auth/forgot-password', $payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['email']);
+
+        $this->assertCount(0, Mail::mailer()->getSymfonyTransport()->messages());
     }
 
     public function test_password_can_be_reset_with_a_valid_token(): void

@@ -107,6 +107,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Password Reset Link
+    |--------------------------------------------------------------------------
+    |
+    | The frontend page that the link in the password reset email opens. The
+    | token and the email address are appended to it as query parameters.
+    |
+    */
+
+    'reset_url' => rtrim((string) env('FRONTEND_URL', 'http://localhost:3000'), '/').'/reset-password',
+
+    /*
+    |--------------------------------------------------------------------------
     | Password Confirmation Timeout
     |--------------------------------------------------------------------------
     |
