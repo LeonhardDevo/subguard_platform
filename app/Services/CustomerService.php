@@ -98,7 +98,8 @@ class CustomerService
                     $imported++;
                 } catch (\Exception $e) {
                     $errors[] = [
-                        'row' => $offset + 2,
+                        // The header is record 0 of the file, so record N is on line N + 1.
+                        'row' => $offset + 1,
                         'error' => $e->getMessage(),
                     ];
                 }

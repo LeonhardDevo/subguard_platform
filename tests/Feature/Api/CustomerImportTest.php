@@ -104,6 +104,49 @@ class CustomerImportTest extends TestCase
         );
     }
 
+    public function test_errors_report_the_line_of_the_file_the_row_is_on(): void
+    {
+        $response = $this->importCsv(implode("\n", [
+            'name,email',
+            ',missing.name@example.com',
+            'Jane Roe,jane.roe@example.com',
+            'No Email,not-an-email',
+            'John Doe,john.doe@example.com',
+            ',also.missing.name@example.com',
+            '',
+        ]));
+
+        $response->assertOk()
+            ->assertJsonPath('data.imported', 2)
+            ->assertExactJson([
+                'message' => 'Import completed. 2 customers imported.',
+                'data' => [
+                    'imported' => 2,
+                    'errors' => [
+                        ['row' => 2, 'error' => 'Name is required'],
+                        ['row' => 4, 'error' => 'Valid email is required'],
+                        ['row' => 6, 'error' => 'Name is required'],
+                    ],
+                    'total_errors' => 3,
+                ],
+            ]);
+    }
+
+    public function test_error_line_numbers_count_blank_lines_in_the_file(): void
+    {
+        $response = $this->importCsv(implode("\n", [
+            'name,email',
+            'Jane Roe,jane.roe@example.com',
+            '',
+            'No Email,not-an-email',
+            '',
+        ]));
+
+        $response->assertOk()
+            ->assertJsonPath('data.imported', 1)
+            ->assertJsonPath('data.errors', [['row' => 4, 'error' => 'Valid email is required']]);
+    }
+
     public function test_existing_customer_with_the_same_email_is_updated(): void
     {
         $existing = Customer::factory()->create([
