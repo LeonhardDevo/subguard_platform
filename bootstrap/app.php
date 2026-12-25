@@ -29,7 +29,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'maintenance' => MaintenanceModeMiddleware::class,
         ]);
 
-        $middleware->throttleApi('60,1');
+        // General limit for every API route. The "api" prefix gives it a counter of its own,
+        // so it does not share one with the limits declared on the routes.
+        $middleware->throttleApi('60,1,api');
     })
     ->withProviders([
         EventServiceProvider::class,

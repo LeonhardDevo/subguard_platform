@@ -34,16 +34,19 @@ Route::prefix('admin')
 |--------------------------------------------------------------------------
 */
 
+// Rate limits: the third throttle parameter is a counter name. Limits with different names
+// are counted separately, so requests to one group of routes do not use up the limit of another.
+
 // Health check (public)
 Route::get('/health', HealthController::class);
 
 // Stripe Webhooks (public, no CSRF, no auth)
 Route::post('/webhooks/stripe', [WebhookController::class, 'handleStripe'])
     ->withoutMiddleware([VerifyCsrfToken::class])
-    ->middleware('throttle:30,1');
+    ->middleware('throttle:30,1,webhooks');
 
 // Auth routes (public, rate-limited to prevent brute-force)
-Route::prefix('auth')->middleware('throttle:5,1')->group(function () {
+Route::prefix('auth')->middleware('throttle:5,1,auth')->group(function () {
     Route::post('/register', [AuthController::class, 'register']);
     Route::post('/login', [AuthController::class, 'login']);
 });
@@ -51,9 +54,9 @@ Route::prefix('auth')->middleware('throttle:5,1')->group(function () {
 // Password reset routes (stricter throttling to prevent abuse)
 Route::prefix('auth')->group(function () {
     Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])
-        ->middleware('throttle:3,1');
+        ->middleware('throttle:3,1,forgot-password');
     Route::post('/reset-password', [AuthController::class, 'resetPassword'])
-        ->middleware('throttle:3,1');
+        ->middleware('throttle:3,1,reset-password');
 });
 
 // Protected routes
