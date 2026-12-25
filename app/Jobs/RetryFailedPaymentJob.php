@@ -34,10 +34,12 @@ class RetryFailedPaymentJob implements ShouldQueue
 
         $success = $retryService->retry($this->failedPayment);
 
-        if (! $success && $this->failedPayment->fresh()->next_retry_at) {
-            // Schedule next retry
-            self::dispatch($this->failedPayment->fresh())
-                ->delay($this->failedPayment->fresh()->next_retry_at);
+        $failedPayment = $this->failedPayment->fresh();
+
+        // Schedule the next retry only while the failure is still open.
+        if (! $success && $failedPayment && ! $failedPayment->resolved_at && $failedPayment->next_retry_at) {
+            self::dispatch($failedPayment)
+                ->delay($failedPayment->next_retry_at);
         }
     }
 

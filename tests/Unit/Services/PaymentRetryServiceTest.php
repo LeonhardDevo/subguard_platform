@@ -164,4 +164,41 @@ class PaymentRetryServiceTest extends TestCase
 
         Event::assertDispatchedTimes(SubscriptionCanceled::class, 1);
     }
+
+    public function test_retrying_after_the_last_attempt_does_not_cancel_the_subscription_again(): void
+    {
+        $failedPayment = $this->failedPayment(FailedPayment::MAX_RETRIES - 1);
+        $this->mockDecliningStripe();
+        $service = app(PaymentRetryService::class);
+
+        $service->retry($failedPayment);
+        $canceledAt = $this->subscription->fresh()->canceled_at;
+
+        $this->travel(1)->hours();
+
+        $this->assertFalse($service->retry($failedPayment->fresh()));
+        $this->assertFalse($service->retry($failedPayment->fresh()));
+
+        Event::assertDispatchedTimes(SubscriptionCanceled::class, 1);
+        $this->assertTrue($canceledAt->equalTo($this->subscription->fresh()->canceled_at));
+        $this->assertSame(FailedPayment::MAX_RETRIES, $failedPayment->fresh()->retry_count);
+    }
+
+    public function test_failure_resolved_by_a_successful_retry_is_not_charged_again(): void
+    {
+        $failedPayment = $this->failedPayment();
+        $failedPayment->update(['resolved_at' => now(), 'resolution' => 'retry_succeeded']);
+        $this->subscription->update(['status' => 'active']);
+
+        $this->mock(StripeService::class, function (MockInterface $mock) {
+            $mock->shouldNotReceive('getSubscription');
+            $mock->shouldNotReceive('retryInvoicePayment');
+        });
+
+        $this->assertFalse(app(PaymentRetryService::class)->retry($failedPayment));
+
+        $this->assertSame('retry_succeeded', $failedPayment->fresh()->resolution);
+        $this->assertSame('active', $this->subscription->fresh()->status);
+        Event::assertNotDispatched(SubscriptionCanceled::class);
+    }
 }

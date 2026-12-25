@@ -15,6 +15,11 @@ class PaymentRetryService
 
     public function retry(FailedPayment $failedPayment): bool
     {
+        // A resolved failure (paid or canceled) must not be retried or canceled again.
+        if ($failedPayment->resolved_at !== null) {
+            return false;
+        }
+
         $subscription = $failedPayment->subscription;
 
         if ($failedPayment->retry_count >= FailedPayment::MAX_RETRIES) {

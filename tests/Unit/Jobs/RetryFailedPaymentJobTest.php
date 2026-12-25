@@ -2,12 +2,14 @@
 
 namespace Tests\Unit\Jobs;
 
+use App\Events\SubscriptionCanceled;
 use App\Jobs\RetryFailedPaymentJob;
 use App\Models\FailedPayment;
 use App\Models\Subscription;
 use App\Services\PaymentRetryService;
 use App\Services\StripeService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Mockery;
@@ -90,6 +92,42 @@ class RetryFailedPaymentJobTest extends TestCase
     {
         Queue::fake();
         $failedPayment = $this->failedPayment(['next_retry_at' => null]);
+
+        (new RetryFailedPaymentJob($failedPayment))->handle($this->retryServiceReturning($failedPayment, false));
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_last_failed_attempt_cancels_once_and_is_not_rescheduled(): void
+    {
+        Queue::fake();
+        Event::fake([SubscriptionCanceled::class]);
+        config(['services.stripe.secret' => 'test_key']);
+        $failedPayment = $this->failedPayment(['retry_count' => FailedPayment::MAX_RETRIES - 1]);
+
+        $this->mock(StripeService::class, function (MockInterface $mock) {
+            $mock->shouldReceive('getSubscription')
+                ->once()
+                ->with('sub_job_1')
+                ->andThrow(new RuntimeException('Your card was declined.'));
+        });
+
+        (new RetryFailedPaymentJob($failedPayment))->handle(app(PaymentRetryService::class));
+
+        Queue::assertNothingPushed();
+        Event::assertDispatchedTimes(SubscriptionCanceled::class, 1);
+        $this->assertSame('subscription_canceled', $failedPayment->fresh()->resolution);
+        $this->assertSame('canceled', $failedPayment->subscription->fresh()->status);
+    }
+
+    public function test_resolved_failure_is_not_rescheduled_even_with_a_retry_time_left_on_it(): void
+    {
+        Queue::fake();
+        $failedPayment = $this->failedPayment([
+            'retry_count' => FailedPayment::MAX_RETRIES,
+            'resolved_at' => now(),
+            'resolution' => 'subscription_canceled',
+        ]);
 
         (new RetryFailedPaymentJob($failedPayment))->handle($this->retryServiceReturning($failedPayment, false));
 
