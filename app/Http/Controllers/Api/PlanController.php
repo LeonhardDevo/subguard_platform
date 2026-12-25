@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\PlanRequest;
 use App\Models\Plan;
 use App\Services\PlanService;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -66,6 +67,9 @@ class PlanController extends Controller
             return response()->json([
                 'message' => 'Plan deleted successfully',
             ]);
+        } catch (QueryException $e) {
+            // A database error is not a validation message: its text must not reach the client.
+            throw $e;
         } catch (\RuntimeException $e) {
             return response()->json([
                 'message' => $e->getMessage(),

@@ -55,6 +55,11 @@ class PlanService
             throw new \RuntimeException('Cannot delete a plan with active subscriptions');
         }
 
+        // Subscriptions in any other state still reference the plan: the database would refuse the delete.
+        if ($plan->subscriptions()->exists()) {
+            throw new \RuntimeException('Cannot delete a plan that has subscriptions');
+        }
+
         AuditLog::log('plan.deleted', $plan, $plan->toArray());
 
         $plan->delete();

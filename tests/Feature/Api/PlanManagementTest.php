@@ -6,7 +6,12 @@ use App\Models\Customer;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\User;
+use App\Services\PlanService;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Mockery\MockInterface;
+use PDOException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class PlanManagementTest extends TestCase
@@ -84,6 +89,59 @@ class PlanManagementTest extends TestCase
         $response->assertStatus(422)
             ->assertJsonPath('message', 'Cannot delete a plan with active subscriptions');
         $this->assertDatabaseHas('plans', ['id' => $plan->id]);
+    }
+
+    public static function inactiveSubscriptionStatuses(): array
+    {
+        return [
+            'canceled' => ['canceled'],
+            'past due' => ['past_due'],
+            'trialing' => ['trialing'],
+        ];
+    }
+
+    #[DataProvider('inactiveSubscriptionStatuses')]
+    public function test_plan_with_other_subscriptions_is_refused_without_database_error_text(string $status): void
+    {
+        $plan = Plan::factory()->create(['user_id' => $this->user->id]);
+        Subscription::factory()->create([
+            'customer_id' => Customer::factory()->create(['user_id' => $this->user->id])->id,
+            'plan_id' => $plan->id,
+            'status' => $status,
+        ]);
+
+        $response = $this->withHeaders($this->authHeader())
+            ->deleteJson("/api/plans/{$plan->id}");
+
+        $response->assertStatus(422)
+            ->assertExactJson(['message' => 'Cannot delete a plan that has subscriptions']);
+        $this->assertDatabaseHas('plans', ['id' => $plan->id]);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'plan.deleted']);
+    }
+
+    public function test_unexpected_database_error_on_delete_is_not_shown_to_the_client(): void
+    {
+        config(['app.debug' => false]);
+        $plan = Plan::factory()->create(['user_id' => $this->user->id]);
+
+        $this->mock(PlanService::class, function (MockInterface $mock) {
+            $mock->shouldReceive('delete')
+                ->once()
+                ->andThrow(new QueryException(
+                    'pgsql',
+                    'delete from "plans" where "id" = ?',
+                    [1],
+                    new PDOException('SQLSTATE[08006] could not connect to server')
+                ));
+        });
+
+        $response = $this->withHeaders($this->authHeader())
+            ->deleteJson("/api/plans/{$plan->id}");
+
+        $response->assertStatus(500)
+            ->assertExactJson(['message' => 'Server Error']);
+        $this->assertStringNotContainsString('SQLSTATE', $response->getContent());
+        $this->assertStringNotContainsString('delete from', $response->getContent());
     }
 
     public function test_cannot_delete_another_owners_plan(): void
