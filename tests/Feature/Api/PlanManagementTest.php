@@ -74,6 +74,27 @@ class PlanManagementTest extends TestCase
             ->assertJsonPath('data.0.id', $inactive->id);
     }
 
+    public function test_can_search_plans_by_part_of_the_name_in_any_letter_case(): void
+    {
+        $pro = Plan::factory()->create(['user_id' => $this->user->id, 'name' => 'Pro Monthly']);
+        $proYearly = Plan::factory()->create(['user_id' => $this->user->id, 'name' => 'PRO yearly']);
+        Plan::factory()->create(['user_id' => $this->user->id, 'name' => 'Starter']);
+        Plan::factory()->create(['name' => 'Pro of another owner']);
+
+        $response = $this->withHeaders($this->authHeader())
+            ->getJson('/api/plans?search=pro&sort_by=id&sort_dir=asc');
+
+        $response->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.id', $pro->id)
+            ->assertJsonPath('data.1.id', $proYearly->id);
+
+        $this->withHeaders($this->authHeader())
+            ->getJson('/api/plans?search=enterprise')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+    }
+
     public function test_plan_with_active_subscriptions_cannot_be_deleted(): void
     {
         $plan = Plan::factory()->create(['user_id' => $this->user->id]);

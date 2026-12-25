@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AuditLog;
 use App\Models\Plan;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 
 class PlanService
 {
@@ -17,7 +18,8 @@ class PlanService
         }
 
         if (! empty($filters['search'])) {
-            $query->where('name', 'ilike', "%{$filters['search']}%");
+            $operator = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where('name', $operator, "%{$filters['search']}%");
         }
 
         $sortBy = $filters['sort_by'] ?? 'created_at';
