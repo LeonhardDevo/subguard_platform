@@ -13,9 +13,9 @@ class AdminMiddleware
      * Routes that are exempt from 2FA validation (setup / confirm / disable flows).
      */
     private const TWO_FACTOR_EXEMPT_ROUTES = [
-        'admin/2fa/setup',
-        'admin/2fa/confirm',
-        'admin/2fa/disable',
+        'api/admin/2fa/setup',
+        'api/admin/2fa/confirm',
+        'api/admin/2fa/disable',
     ];
 
     /**

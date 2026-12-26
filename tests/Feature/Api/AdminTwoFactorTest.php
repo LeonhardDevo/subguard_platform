@@ -20,6 +20,8 @@ class AdminTwoFactorTest extends TestCase
 
     private const SECRET = 'GEZDGNBVGY3TQOJQ';
 
+    private const ALREADY_ENABLED = 'Two-factor authentication is already enabled. Disable it first to set up a new secret.';
+
     private User $admin;
 
     private string $adminToken;
@@ -255,6 +257,121 @@ class AdminTwoFactorTest extends TestCase
     public function test_two_factor_secret_column_has_no_length_limit(): void
     {
         $this->assertSame('text', Schema::getColumnType('users', 'two_factor_secret'));
+    }
+
+    public function test_setup_is_reachable_without_a_code_header_when_two_factor_is_enabled(): void
+    {
+        $this->enableTwoFactorForAdmin();
+
+        $this->withHeaders($this->authHeader())
+            ->postJson('/api/admin/2fa/setup')
+            ->assertOk()
+            ->assertJsonStructure(['secret', 'otpauth_url']);
+    }
+
+    public function test_confirm_is_reachable_without_a_code_header_when_two_factor_is_enabled(): void
+    {
+        $this->enableTwoFactorForAdmin();
+
+        $this->withHeaders($this->authHeader())
+            ->postJson('/api/admin/2fa/confirm', [
+                'secret' => self::SECRET,
+                'code' => $this->invalidCode(),
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('message', self::ALREADY_ENABLED);
+    }
+
+    public function test_confirm_cannot_replace_an_active_secret_with_the_token_alone(): void
+    {
+        $this->enableTwoFactorForAdmin();
+        $storedSecret = $this->admin->fresh()->two_factor_secret;
+
+        $this->withHeaders($this->authHeader())
+            ->postJson('/api/admin/2fa/confirm', [
+                'secret' => self::TOTP_SECRET,
+                'code' => $this->totpCode(),
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('message', self::ALREADY_ENABLED);
+
+        $admin = $this->admin->fresh();
+        $this->assertTrue($admin->hasTwoFactorEnabled());
+        $this->assertSame($storedSecret, $admin->two_factor_secret);
+        $this->assertSame(self::SECRET, decrypt($admin->two_factor_secret));
+
+        $this->withHeaders($this->authHeader() + ['X-2FA-Code' => $this->validCode()])
+            ->getJson('/api/admin/users')
+            ->assertOk();
+    }
+
+    public function test_confirm_does_not_replace_an_active_secret_even_with_a_valid_code_header(): void
+    {
+        $this->enableTwoFactorForAdmin();
+
+        $this->withHeaders($this->authHeader() + ['X-2FA-Code' => $this->validCode()])
+            ->postJson('/api/admin/2fa/confirm', [
+                'secret' => self::TOTP_SECRET,
+                'code' => $this->totpCode(),
+            ])
+            ->assertStatus(422)
+            ->assertJsonPath('message', self::ALREADY_ENABLED);
+
+        $this->assertSame(self::SECRET, decrypt($this->admin->fresh()->two_factor_secret));
+    }
+
+    public function test_a_new_secret_can_be_confirmed_after_disabling_with_the_current_code(): void
+    {
+        $this->enableTwoFactorForAdmin();
+
+        $this->withHeaders($this->authHeader())
+            ->postJson('/api/admin/2fa/disable', ['code' => $this->validCode()])
+            ->assertOk();
+
+        $this->withHeaders($this->authHeader())
+            ->postJson('/api/admin/2fa/confirm', [
+                'secret' => self::TOTP_SECRET,
+                'code' => $this->totpCode(),
+            ])
+            ->assertOk();
+
+        $admin = $this->admin->fresh();
+        $this->assertTrue($admin->hasTwoFactorEnabled());
+        $this->assertSame(self::TOTP_SECRET, decrypt($admin->two_factor_secret));
+    }
+
+    public function test_disable_needs_only_the_code_in_the_request_body(): void
+    {
+        $this->enableTwoFactorForAdmin();
+
+        $this->withHeaders($this->authHeader())
+            ->postJson('/api/admin/2fa/disable', ['code' => $this->validCode()])
+            ->assertOk()
+            ->assertJsonPath('message', 'Two-factor authentication has been disabled.');
+
+        $this->assertFalse($this->admin->fresh()->hasTwoFactorEnabled());
+    }
+
+    public function test_disable_without_a_code_header_still_rejects_an_invalid_code(): void
+    {
+        $this->enableTwoFactorForAdmin();
+
+        $this->withHeaders($this->authHeader())
+            ->postJson('/api/admin/2fa/disable', ['code' => $this->invalidCode()])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Invalid two-factor code.');
+
+        $this->assertTrue($this->admin->fresh()->hasTwoFactorEnabled());
+    }
+
+    public function test_status_still_requires_a_code_header_when_two_factor_is_enabled(): void
+    {
+        $this->enableTwoFactorForAdmin();
+
+        $this->withHeaders($this->authHeader())
+            ->getJson('/api/admin/2fa/status')
+            ->assertStatus(401)
+            ->assertJsonPath('message', 'Two-factor authentication code required.');
     }
 
     public function test_non_admin_cannot_use_two_factor_endpoints(): void

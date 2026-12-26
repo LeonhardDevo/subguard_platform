@@ -318,10 +318,21 @@ class AdminSystemController extends Controller
     /**
      * Confirm TOTP 2FA by validating a code against the provided secret.
      * The client must call setup first and send the same secret back.
+     *
+     * This route is exempt from the X-2FA-Code header check, so it must never
+     * replace a secret that is already active: the admin disables two-factor
+     * authentication with the current code first.
      */
     public function twoFactorConfirm(AdminTwoFactorRequest $request): JsonResponse
     {
         $user = auth()->user();
+
+        if ($user->hasTwoFactorEnabled()) {
+            return response()->json([
+                'message' => 'Two-factor authentication is already enabled. Disable it first to set up a new secret.',
+            ], 422);
+        }
+
         $secret = $request->input('secret');
         $code = $request->input('code');
 
