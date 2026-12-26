@@ -159,13 +159,13 @@ php artisan test
 
 `phpunit.xml` configures an in-memory SQLite database, the `array` cache and the `sync` queue. Environment variables that are already set take precedence over `phpunit.xml`. Do not run the tests in the `app` container without overriding them: `docker-compose.yml` sets `DB_CONNECTION` and `DB_DATABASE` there, and the tests would rebuild the application database.
 
-The suite has 367 tests in `tests/Feature` and `tests/Unit`. They cover authentication, the password reset flow, customers, plans, subscriptions, invoices, analytics, the Stripe webhook endpoint, the admin API, the payment retry logic, checkout, Stripe Connect onboarding, admin two-factor authentication and rate limiting.
+The suite has 375 tests in `tests/Feature` and `tests/Unit`. They cover authentication, the password reset flow, customers, plans, subscriptions, invoices, analytics, the Stripe webhook endpoint, the admin API, the payment retry logic, checkout, Stripe Connect onboarding, admin two-factor authentication and rate limiting.
 
 ## Security
 
 - **Authentication**: all API routes require a JWT, except the health check, the Stripe webhook, registration, login and the password reset routes.
 - **Rate limiting**: every route in `routes/api.php` passes through the `throttle:60,1,api` middleware of the `api` group, a general limit of 60 requests per minute for a client. In addition, registration and login share `throttle:5,1,auth`, the two password reset routes declare `throttle:3,1` each, the Stripe webhook `throttle:30,1,webhooks`, and the authenticated and admin routes `throttle:60,1`. The third parameter names a counter, so these limits are counted separately and each applies as declared.
-- **Authorization**: policies allow viewing, updating and deleting a customer or a plan, and viewing and canceling a subscription, only for the user who owns it. List endpoints and invoice endpoints are filtered by the authenticated user. Admin routes require the `admin` role and, when the admin has enabled two-factor authentication, a TOTP code in the `X-2FA-Code` header.
+- **Authorization**: policies allow viewing, updating and deleting a customer or a plan, and viewing and canceling a subscription, only for the user who owns it. List endpoints and invoice endpoints are filtered by the authenticated user. Admin routes require the `admin` role and, when the admin has enabled two-factor authentication, a TOTP code in the `X-2FA-Code` header. The two-factor setup, confirm and disable routes are exempt from the header check: disable validates the code sent in the request body, and confirm refuses to replace a secret while two-factor authentication is enabled, so it has to be disabled with the current code first.
 - **Webhook verification**: Stripe signatures are verified before an event is processed.
 - **Type casting**: money columns are `decimal` in the database and in the model casts; date columns are cast to date objects.
 
